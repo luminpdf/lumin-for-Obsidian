@@ -1,12 +1,13 @@
+import { saveSignedCopy } from '../local/signedCopies';
 import type { TrackingStore } from '../local/trackingStore';
 import type { VaultPort } from '../local/vaultPort';
 import { basename } from '../shared/paths';
 import type { ValidatedForm } from '../shared/signatureForm';
-import { canCancel, canSend, canShare } from '../shared/state';
+import { canCancel, canDownload, canRefresh, canSend, canShare, mapApiStatus } from '../shared/state';
 import type { TrackingRecord } from '../shared/types';
 import type { CachedWorkspace, LuminSettings } from '../settings';
 import type { Credentials } from './credentials';
-import { FileTooLargeError, NotConnectedError } from './errors';
+import { FileTooLargeError, LuminApiError, NotConnectedError } from './errors';
 import { type LuminClient, MAX_UPLOAD_BYTES } from './luminClient';
 import type { UploadGate } from './uploadGate';
 
@@ -203,4 +204,71 @@ export class CloudService {
 		const res = await this.d.client.cancelSignatureRequest(record.signatureRequestId);
 		return this.d.store.update(record.notePath, { status: 'canceled', apiStatus: res.status });
 	}
+
+	// ---- status and signed copies ---------------------------------------------
+
+	/** Reads the request status from the API and writes it to the tracking note. */
+	async refresh(record: TrackingRecord): Promise<TrackingRecord> {
+		if (!record.signatureRequestId) throw new Error('This document has no signature request.');
+		if (!this.isConnected()) throw new NotConnectedError();
+		const sr = await this.d.client.getSignatureRequest(record.signatureRequestId);
+		const expiresMs = parseEpoch(sr.expires_at) ?? (record.expiresAt ? Date.parse(record.expiresAt) : null);
+		const status = mapApiStatus(sr.status, expiresMs, this.now().getTime());
+		if (status === 'local' || status === 'shared') return record;
+		const patch = {
+			status,
+			apiStatus: sr.status,
+			url: sr.details_url || record.url,
+			expiresAt: expiresMs !== null ? new Date(expiresMs).toISOString() : record.expiresAt,
+		};
+		const unchanged =
+			patch.status === record.status &&
+			patch.apiStatus === record.apiStatus &&
+			patch.url === record.url &&
+			patch.expiresAt === record.expiresAt;
+		return unchanged ? record : this.d.store.update(record.notePath, patch);
+	}
+
+	/** Records that polling should check: out for signature (or expired, which may still change). */
+	pendingRecords(): TrackingRecord[] {
+		return this.d.store.all().filter((r) => canRefresh(r.status) && r.signatureRequestId);
+	}
+
+	/**
+	 * Refreshes every pending record. Stops at the first auth error (rethrown) so a
+	 * revoked key doesn't produce one failure per document.
+	 */
+	async refreshAll(): Promise<{ updated: number; failed: number }> {
+		let updated = 0;
+		let failed = 0;
+		for (const r of this.pendingRecords()) {
+			try {
+				const next = await this.refresh(r);
+				if (next !== r) updated++;
+			} catch (e) {
+				if (e instanceof NotConnectedError || (e instanceof LuminApiError && e.isAuthError)) throw e;
+				failed++;
+			}
+		}
+		return { updated, failed };
+	}
+
+	/** Downloads the signed PDF as a new vault file. The original is never touched. */
+	async downloadSigned(record: TrackingRecord): Promise<TrackingRecord> {
+		if (!canDownload(record.status) || !record.signatureRequestId) {
+			throw new Error('A signed copy is available once everyone has signed.');
+		}
+		const bytes = await this.d.client.downloadSignedFile(record.signatureRequestId);
+		const path = await saveSignedCopy(this.d.vault, this.d.settings().signedFolder, record.sourcePath, bytes);
+		return this.d.store.update(record.notePath, { signedCopyPath: path });
+	}
+}
+
+/** The API returns epoch milliseconds as a number or a numeric string. */
+function parseEpoch(v: string | number | undefined): number | null {
+	if (v === undefined || v === null || v === '') return null;
+	const n = typeof v === 'number' ? v : Number(v);
+	if (Number.isFinite(n)) return n < 1e12 ? n * 1000 : n; // seconds -> ms
+	const d = Date.parse(String(v));
+	return Number.isNaN(d) ? null : d;
 }

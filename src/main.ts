@@ -3,11 +3,12 @@ import { CloudService } from './cloud/cloudService';
 import { SecretStorageCredentials } from './cloud/credentials';
 import { describeError } from './cloud/errors';
 import { LuminClient } from './cloud/luminClient';
+import { StatusPoller } from './cloud/statusPoller';
 import { UploadGate } from './cloud/uploadGate';
 import { ObsidianVaultPort } from './local/obsidianVaultPort';
 import { isPdfPath, listPdfs } from './local/pdfIndex';
 import { TrackingStore } from './local/trackingStore';
-import { canCancel, canSend, canShare } from './shared/state';
+import { STATE_LABEL, canCancel, canDownload, canRefresh, canSend, canShare } from './shared/state';
 import type { TrackingRecord } from './shared/types';
 import { type LuminSettings, sanitizeSettings } from './settings';
 import { ConfirmModal } from './ui/confirmModal';
@@ -23,6 +24,7 @@ export default class LuminPlugin extends Plugin {
 	store!: TrackingStore;
 	client!: LuminClient;
 	cloud!: CloudService;
+	poller!: StatusPoller;
 
 	async onload(): Promise<void> {
 		this.settings = sanitizeSettings(await this.loadData());
@@ -48,6 +50,16 @@ export default class LuminPlugin extends Plugin {
 			saveSettings: () => this.saveSettings(),
 		});
 
+		this.poller = new StatusPoller({
+			isConnected: () => this.cloud.isConnected(),
+			pendingCount: () => this.cloud.pendingRecords().length,
+			refreshAll: () => this.cloud.refreshAll(),
+			intervalMinutes: () => this.settings.pollMinutes,
+			onAuthFailure: (e) => new Notice(describeError(e)),
+			setInterval: (fn, ms) => window.setInterval(fn, ms),
+			clearInterval: (id) => window.clearInterval(id),
+		});
+
 		this.registerView(VIEW_TYPE_LUMIN, (leaf) => new LuminView(leaf, this.viewHost()));
 		this.addRibbonIcon('file-signature', 'Open Lumin panel', () => void this.activateView());
 		this.addSettingTab(new LuminSettingTab(this.app, this));
@@ -62,6 +74,10 @@ export default class LuminPlugin extends Plugin {
 		});
 	}
 
+	onunload(): void {
+		this.poller.stop();
+	}
+
 	async saveSettings(): Promise<void> {
 		await this.saveData(this.settings);
 	}
@@ -70,8 +86,9 @@ export default class LuminPlugin extends Plugin {
 		await this.store.load();
 	}
 
-	/** Hook for status polling (Phase 4). */
-	restartPolling(): void {}
+	restartPolling(): void {
+		this.poller.restart();
+	}
 
 	// ---- commands ------------------------------------------------------------
 
@@ -123,6 +140,30 @@ export default class LuminPlugin extends Plugin {
 				const r = this.activeRecord();
 				if (!r || !canCancel(r.status)) return false;
 				if (!checking) void this.cancel(r);
+				return true;
+			},
+		});
+
+		this.addCommand({
+			id: 'refresh-status',
+			name: 'Refresh status',
+			checkCallback: (checking) => {
+				if (!this.cloud.isConnected()) return false;
+				if (!checking) {
+					const r = this.activeRecord();
+					void (r && canRefresh(r.status) ? this.refresh(r) : this.refreshAll());
+				}
+				return true;
+			},
+		});
+
+		this.addCommand({
+			id: 'download-signed-copy',
+			name: 'Download signed copy',
+			checkCallback: (checking) => {
+				const r = this.activeRecord();
+				if (!r || !canDownload(r.status)) return false;
+				if (!checking) void this.download(r);
 				return true;
 			},
 		});
@@ -195,6 +236,7 @@ export default class LuminPlugin extends Plugin {
 			(key) => this.cloud.connect(key),
 			(ws) => {
 				new Notice(`Connected to ${ws.name}.`);
+				this.poller.resume();
 				this.refreshViews();
 				after?.();
 			},
@@ -240,6 +282,33 @@ export default class LuminPlugin extends Plugin {
 		if (updated) new Notice('Signature request canceled.');
 	}
 
+	async refresh(r: TrackingRecord): Promise<void> {
+		const next = await this.run(() => this.cloud.refresh(r));
+		if (next) new Notice(next.status === r.status ? 'Status is unchanged.' : `Status: ${STATE_LABEL[next.status].toLowerCase()}.`);
+	}
+
+	async refreshAll(): Promise<void> {
+		const pending = this.cloud.pendingRecords().length;
+		if (pending === 0) {
+			new Notice('No documents are out for signature.');
+			return;
+		}
+		const res = await this.run(() => this.cloud.refreshAll());
+		if (res) {
+			const parts = [`Checked ${pending} ${pending === 1 ? 'request' : 'requests'}`, `${res.updated} updated`];
+			if (res.failed > 0) parts.push(`${res.failed} failed`);
+			new Notice(`${parts.join(', ')}.`);
+		}
+	}
+
+	async download(r: TrackingRecord): Promise<void> {
+		const next = await this.run(() => this.cloud.downloadSigned(r));
+		if (next?.signedCopyPath) {
+			new Notice(`Signed copy saved to ${next.signedCopyPath}.`);
+			await this.openFile(next.signedCopyPath);
+		}
+	}
+
 	openInLumin(r: TrackingRecord): void {
 		if (r.url?.startsWith('https://')) window.open(r.url);
 	}
@@ -262,10 +331,13 @@ export default class LuminPlugin extends Plugin {
 				share: (path) => void this.share(path),
 				send: (path) => void this.send(path),
 				cancel: (r) => void this.cancel(r),
+				refresh: (r) => void this.refresh(r),
+				refreshAll: () => void this.refreshAll(),
+				download: (r) => void this.download(r),
 				openInLumin: (r) => this.openInLumin(r),
 			},
-			panelOpened: () => {},
-			panelClosed: () => {},
+			panelOpened: () => this.poller.panelOpened(),
+			panelClosed: () => this.poller.panelClosed(),
 			onVaultChange: (cb) => {
 				const handler = (f: TAbstractFile): void => {
 					if (f instanceof TFile && f.extension.toLowerCase() === 'pdf') cb();

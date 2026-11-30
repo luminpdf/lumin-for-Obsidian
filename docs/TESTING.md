@@ -48,3 +48,15 @@ Use only `example.com` addresses you control, or a test inbox on the sandbox.
 - [ ] T-3.7 On a **Shared** PDF, send for signature. The confirmation does not mention a workspace upload, and only `POST /signature_request/send` goes out.
 - [ ] T-3.8 Turn off "Confirm before sharing". Sending for signature still asks.
 - [ ] T-3.9 "Cancel signature request" asks to confirm. After confirming, the status becomes `canceled`, and the request shows as canceled on the Lumin web app.
+
+### Phase 4: Status and signed copies (sandbox)
+
+- [ ] T-4.1 With the panel open and one request out for signature, a `GET /v1/signature_request/{id}` goes out every *N* minutes (the setting). Close the panel and the requests stop.
+- [ ] T-4.2 With no request out for signature, the open panel makes **no** periodic requests.
+- [ ] T-4.3 Sign as each signer. "Refresh status" moves the note to `signed`, and `lumin_api_status: APPROVED` matches the request on the Lumin web app.
+- [ ] T-4.4 Reject as a signer, then refresh. The note shows `rejected`.
+- [ ] T-4.5 Create a request due tomorrow and let it pass its due date (or use the API to shorten it). After refresh it shows `expired`, and `lumin_api_status` keeps the raw API value.
+- [ ] T-4.6 "Download signed copy" saves `Lumin/Signed/<name> (signed).pdf` (or the configured folder) and opens it. The original PDF is unchanged (same size and modified time). `lumin_signed_copy` links the new file.
+- [ ] T-4.7 Download again. A second file `<name> (signed) 2.pdf` is created. Nothing is overwritten.
+- [ ] T-4.8 Open `Lumin/Lumin documents.base`. Tracking notes are grouped by status.
+- [ ] T-4.9 Revoke the API key in Lumin while the panel is open. One "rejected your API key" notice appears and polling stops. Reconnecting resumes it.
