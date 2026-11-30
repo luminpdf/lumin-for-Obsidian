@@ -79,3 +79,19 @@ Settings offer "Production" and "Sandbox" (default **Production** for end users)
 ## D-13 Plugin identity — Accepted
 
 `id: lumin` and `name: Lumin` (both free in the directory). `minAppVersion: 1.11.4` (SecretStorage). MIT license.
+
+## D-14 "Open in Lumin" command is named "Open document on the web" — Accepted
+
+The official lint rule `obsidianmd/commands/no-plugin-name-in-command-name` rejects a command name containing the plugin name. Obsidian shows it as "Lumin: Open document on the web". The panel button keeps the tooltip "Open in Lumin". The command ID stays `open-in-lumin`.
+
+## D-15 Unminified bundle — Accepted
+
+The sample plugin minifies production builds. The bundle here is left unminified, so reviewers and users can read exactly what ships. That keeps clear of the "no obfuscation" policy. The bundle is about 60 KB.
+
+## D-16 Declarative settings with fallback — Accepted
+
+On Obsidian 1.13+ the settings tab uses `getSettingDefinitions()`, so it shows up in settings search. That satisfies `obsidianmd/settings-tab/prefer-setting-definitions`. `display()` remains as the fallback for 1.11.4–1.12, which `minAppVersion` still allows. Buttons avoid APIs newer than 1.11.4 (`setDestructive`), and the lint rule `obsidianmd/no-unsupported-api` checks this.
+
+## D-17 Copyright holder — Needs owner
+
+`LICENSE` and `manifest.json` say "Lumin". Replace with the legal entity name (and `authorUrl` if needed) before submitting to the directory.

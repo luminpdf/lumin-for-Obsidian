@@ -60,3 +60,14 @@ Use only `example.com` addresses you control, or a test inbox on the sandbox.
 - [ ] T-4.7 Download again. A second file `<name> (signed) 2.pdf` is created. Nothing is overwritten.
 - [ ] T-4.8 Open `Lumin/Lumin documents.base`. Tracking notes are grouped by status.
 - [ ] T-4.9 Revoke the API key in Lumin while the panel is open. One "rejected your API key" notice appears and polling stops. Reconnecting resumes it.
+
+### Phase 5: Errors, compliance, mobile
+
+- [ ] T-5.1 Turn off the network and share a file. "Could not reach Lumin" appears, and no tracking note is created.
+- [ ] T-5.2 Put an invalid key into secret storage by hand (`app.secretStorage.setSecret('lumin-api-key','x')`) and refresh. "Lumin rejected your API key" appears.
+- [ ] T-5.3 Try a file over 200 MB. The plugin refuses before showing the confirmation, and nothing is sent.
+- [ ] T-5.4 `npm run lint` reports 0 errors and 0 warnings.
+- [ ] T-5.5 Search Obsidian settings (1.13+) for "tracking folder". The Lumin setting appears.
+- [ ] T-5.6 On Obsidian 1.11.x or 1.12.x the settings tab renders through the `display()` fallback.
+- [ ] T-5.7 **Mobile** (iOS or Android): open the panel, share a small PDF, send for signature, refresh, download the signed copy. If any step fails, set `isDesktopOnly: true` (D-11).
+- [ ] T-5.8 Read `main.js`. It is readable, has no telemetry, and its only network calls go through `requestUrl` in the LuminClient code.
