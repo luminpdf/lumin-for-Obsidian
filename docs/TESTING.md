@@ -21,3 +21,16 @@ Install by copying `main.js`, `manifest.json` and `styles.css` into `<vault>/.ob
 - [ ] T-1.5 Rename that PDF. `lumin_source` follows the new path.
 - [ ] T-1.6 Delete the PDF. `lumin_source_missing` becomes `true` and the row says "Local file deleted".
 - [ ] T-1.7 Delete the tracking note. The PDF goes back to Local.
+
+### Phase 2: Connection and Shared workspace (sandbox)
+
+Set **Server → Sandbox** in settings and use a sandbox API key from a workspace owner account.
+
+- [ ] T-2.1 "Connect account" with a wrong key shows "Lumin rejected your API key" and stores nothing. In the developer console, `app.secretStorage.getSecret('lumin-api-key')` is empty or null.
+- [ ] T-2.2 Connect with a valid key. The settings show "Connected to <workspace>". `data.json` in the plugin folder contains no key.
+- [ ] T-2.3 Right-click a PDF → "Share to Lumin workspace". The confirmation shows file name, size and workspace. Click **Cancel**: the Network tab shows **no** request.
+- [ ] T-2.4 Repeat and click **Upload**. One `POST /v1/documents` goes out. The document appears in the Lumin web app. `Lumin/<name>.md` is created with `lumin_status: shared`, `lumin_document_id` and `lumin_url`. `Lumin/Lumin documents.base` exists. **This verifies the multipart encoding (D-09).**
+- [ ] T-2.5 "Open document on the web" (command or panel button) opens `lumin_url`.
+- [ ] T-2.6 Turn off "Confirm before sharing" and share another PDF. It uploads without a dialog.
+- [ ] T-2.7 Upload a PDF over 20 MB on a free plan. A readable "too large" notice appears and no tracking note is created.
+- [ ] T-2.8 "Disconnect account". `getSecret('lumin-api-key')` returns `''`, the settings show "Not connected", and tracking notes remain.
