@@ -34,3 +34,17 @@ Set **Server → Sandbox** in settings and use a sandbox API key from a workspac
 - [ ] T-2.6 Turn off "Confirm before sharing" and share another PDF. It uploads without a dialog.
 - [ ] T-2.7 Upload a PDF over 20 MB on a free plan. A readable "too large" notice appears and no tracking note is created.
 - [ ] T-2.8 "Disconnect account". `getSecret('lumin-api-key')` returns `''`, the settings show "Not connected", and tracking notes remain.
+
+### Phase 3: Send for signature (sandbox)
+
+Use only `example.com` addresses you control, or a test inbox on the sandbox.
+
+- [ ] T-3.1 On a **Local** PDF, run "Send for signature". The form opens (title, signing order, signers, due date, email heading) and the Network tab is still empty.
+- [ ] T-3.2 Submit an invalid form (no signer, bad email, past date). Inline errors appear and nothing is sent.
+- [ ] T-3.3 Submit a valid form. **Exactly one** confirmation appears. It says the file will be uploaded to the workspace, gives the workspace name, and lists every recipient (with order if signing order is on).
+- [ ] T-3.4 Click **Cancel** in that confirmation. The Network tab shows **no** request, and no tracking note is created.
+- [ ] T-3.5 Repeat and confirm. `POST /v1/documents` goes out, then `POST /v1/signature_request/send`. The tracking note shows `lumin_status: signing` and a `lumin_signature_request_id`. Signers receive the email.
+- [ ] T-3.6 With signing order on, only group 1 is emailed first. **This verifies `signers[i][group]` in multipart (D-09).**
+- [ ] T-3.7 On a **Shared** PDF, send for signature. The confirmation does not mention a workspace upload, and only `POST /signature_request/send` goes out.
+- [ ] T-3.8 Turn off "Confirm before sharing". Sending for signature still asks.
+- [ ] T-3.9 "Cancel signature request" asks to confirm. After confirming, the status becomes `canceled`, and the request shows as canceled on the Lumin web app.

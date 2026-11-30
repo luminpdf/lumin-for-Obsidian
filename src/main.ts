@@ -7,11 +7,13 @@ import { UploadGate } from './cloud/uploadGate';
 import { ObsidianVaultPort } from './local/obsidianVaultPort';
 import { isPdfPath, listPdfs } from './local/pdfIndex';
 import { TrackingStore } from './local/trackingStore';
-import { canShare } from './shared/state';
+import { canCancel, canSend, canShare } from './shared/state';
 import type { TrackingRecord } from './shared/types';
 import { type LuminSettings, sanitizeSettings } from './settings';
+import { ConfirmModal } from './ui/confirmModal';
 import { ConnectModal } from './ui/connectModal';
 import { LuminView, VIEW_TYPE_LUMIN, type ViewHost } from './ui/luminView';
+import { SendSignatureModal } from './ui/sendSignatureModal';
 import { LuminSettingTab } from './ui/settingsTab';
 import { UploadConfirmModal } from './ui/uploadConfirmModal';
 
@@ -104,6 +106,28 @@ export default class LuminPlugin extends Plugin {
 		});
 
 		this.addCommand({
+			id: 'send-for-signature',
+			name: 'Send for signature',
+			checkCallback: (checking) => {
+				const path = this.activePdfPath();
+				if (!path || !canSend(this.store.stateOf(path))) return false;
+				if (!checking) void this.send(path);
+				return true;
+			},
+		});
+
+		this.addCommand({
+			id: 'cancel-signature-request',
+			name: 'Cancel signature request',
+			checkCallback: (checking) => {
+				const r = this.activeRecord();
+				if (!r || !canCancel(r.status)) return false;
+				if (!checking) void this.cancel(r);
+				return true;
+			},
+		});
+
+		this.addCommand({
 			id: 'open-in-lumin',
 			name: 'Open document on the web',
 			checkCallback: (checking) => {
@@ -126,6 +150,14 @@ export default class LuminPlugin extends Plugin {
 							.setTitle('Share to Lumin workspace')
 							.setIcon('upload-cloud')
 							.onClick(() => void this.share(file.path)),
+					);
+				}
+				if (canSend(state)) {
+					menu.addItem((i) =>
+						i
+							.setTitle('Send for signature with Lumin')
+							.setIcon('pen-line')
+							.onClick(() => void this.send(file.path)),
 					);
 				}
 			}),
@@ -181,6 +213,33 @@ export default class LuminPlugin extends Plugin {
 		if (r) new Notice(`Uploaded to ${this.settings.workspace?.name ?? 'Lumin'}.`);
 	}
 
+	async send(path: string): Promise<void> {
+		if (!this.cloud.isConnected()) {
+			new Notice('Connect your Lumin account first (command: "Connect account").');
+			return;
+		}
+		const state = this.store.stateOf(path);
+		const form = await SendSignatureModal.ask(this.app, path.split('/').pop() ?? path, state === 'local');
+		if (!form) return;
+		const r = await this.run(() => this.cloud.sendForSignature(path, form));
+		if (r) {
+			new Notice(`Sent for signature to ${form.signers.length} ${form.signers.length === 1 ? 'signer' : 'signers'}.`);
+			this.restartPolling();
+		}
+	}
+
+	async cancel(r: TrackingRecord): Promise<void> {
+		const ok = await ConfirmModal.ask(
+			this.app,
+			'Cancel signature request?',
+			`Signers will no longer be able to sign "${r.title ?? r.sourcePath}". This can't be undone.`,
+			'Cancel request',
+		);
+		if (!ok) return;
+		const updated = await this.run(() => this.cloud.cancel(r));
+		if (updated) new Notice('Signature request canceled.');
+	}
+
 	openInLumin(r: TrackingRecord): void {
 		if (r.url?.startsWith('https://')) window.open(r.url);
 	}
@@ -201,6 +260,8 @@ export default class LuminPlugin extends Plugin {
 			actions: {
 				openFile: (path) => void this.openFile(path),
 				share: (path) => void this.share(path),
+				send: (path) => void this.send(path),
+				cancel: (r) => void this.cancel(r),
 				openInLumin: (r) => this.openInLumin(r),
 			},
 			panelOpened: () => {},
