@@ -8,6 +8,26 @@ npm run lint      # eslint-plugin-obsidianmd + boundary rules
 npm run build     # type check + bundle
 ```
 
+### Integration test (real API)
+
+`test/integration/lumin.integration.test.ts` runs the cloud flow against the real API. It is skipped unless `LUMIN_API_KEY` is set.
+
+```bash
+git clone https://github.com/nhantct-lumin/lumin-for-Obsidian.git
+cd lumin-for-Obsidian
+git checkout feat/lumin-plugin-mvp
+npm ci
+printf 'LUMIN_API_KEY=%s\n' '<key>' > .env.local   # gitignored; or export LUMIN_API_KEY
+npm run test:integration                             # LUMIN_ENV=sandbox to use the sandbox
+```
+
+In the key's workspace it:
+- uploads two small generated PDFs named "Lumin Obsidian integration test ..."
+- creates signature requests to `@example.com` addresses only
+- cancels every request it created
+
+The uploaded documents stay in the workspace; delete them by hand if needed. The console output shows statuses, IDs and hosts, never the key or signer emails. It covers T-2.1, T-2.4, T-3.5, T-3.6 (signer groups), T-3.7, T-3.9, and the download path of T-4.6 (an agreement file can be fetched before signing).
+
 ## Manual checklist
 
 Install by copying `main.js`, `manifest.json` and `styles.css` into `<vault>/.obsidian/plugins/lumin/`. Use a throwaway vault. Watch network traffic in the developer tools (View → Toggle developer tools → Network, "Preserve log" on).

@@ -10,8 +10,9 @@
 		"build": "tsc -noEmit -skipLibCheck && node esbuild.config.mjs production",
 		"version": "node version-bump.mjs && git add manifest.json versions.json",
 		"lint": "eslint .",
-		"test": "vitest run",
-		"typecheck": "tsc -noEmit -skipLibCheck"
+		"test": "vitest run --exclude \"test/integration/**\"",
+		"typecheck": "tsc -noEmit -skipLibCheck",
+		"test:integration": "vitest run test/integration"
 	},
 	"keywords": [
 		"obsidian",
