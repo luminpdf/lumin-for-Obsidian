@@ -98,7 +98,7 @@ Architecture rules, enforced by lint and tests:
 - `src/cloud/luminClient.ts` is the only file that makes HTTP requests (through Obsidian's `requestUrl`).
 - Every upload needs a single-use ticket issued by `src/cloud/uploadGate.ts` after the user confirms.
 
-See [`docs/RESEARCH.md`](docs/RESEARCH.md), [`docs/DECISIONS.md`](docs/DECISIONS.md) and [`docs/TESTING.md`](docs/TESTING.md).
+See [`docs/`](docs/README.md): PRD, information architecture, architecture, plan, decisions, research and testing. Contributors start with [`AGENTS.md`](AGENTS.md).
 
 ## License
 

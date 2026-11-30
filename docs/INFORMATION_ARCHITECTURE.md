@@ -1,0 +1,272 @@
+# Information architecture
+
+How the plugin's objects, states, entry points, screens and copy fit together. The code structure is described in [ARCHITECTURE.md](ARCHITECTURE.md).
+
+## 1. Objects
+
+| Object | Lives in | Created by | Identity |
+|--------|----------|------------|----------|
+| **PDF** (original) | Anywhere in the vault | The user | Vault path |
+| **Tracking note** | Tracking folder (default `Lumin/`) | The plugin, when a PDF first leaves Local | Note path; links to the PDF through `lumin_source` |
+| **Lumin document** | Lumin workspace (workspace or personal documents) | Share, or send from Local | `lumin_document_id` |
+| **Signature request** | Lumin | Send for signature | `lumin_signature_request_id` |
+| **Signed copy** | Signed copies folder (default `Lumin/Signed/`) | Download signed copy | Vault path; linked from `lumin_signed_copy` |
+| **Base file** | `Lumin/Lumin documents.base` | Created with the first tracking note, never overwritten | Fixed name |
+| **API key** | Obsidian SecretStorage, ID `lumin-api-key` | Connect account | Never shown again after entry |
+| **Settings** | `.obsidian/plugins/lumin/data.json` | Settings tab | No secrets ([D-03](DECISIONS.md#d-03)) |
+
+Relationships:
+
+```
+PDF 1 ── 0..1 Tracking note 1 ── 0..1 Lumin document
+                         │
+                         ├── 0..1 current Signature request
+                         └── 0..1 Signed copy (latest download)
+```
+
+A PDF has at most one tracking note. Sending again replaces the tracked request ID, and the previous request ID is not kept ([PLAN](PLAN.md) backlog: request history).
+
+## 2. Vault layout
+
+```
+<vault>/
+├── Contracts/NDA.pdf                ← original, never modified by the plugin
+├── Lumin/                           ← tracking folder (setting)
+│   ├── Lumin documents.base         ← Bases view grouped by status
+│   ├── NDA.md                       ← tracking note
+│   ├── NDA 2.md                     ← another "NDA.pdf" from a different folder
+│   └── Signed/                      ← signed copies folder (setting)
+│       ├── NDA (signed).pdf
+│       └── NDA (signed) 2.pdf       ← second download, never overwrites
+└── .obsidian/plugins/lumin/
+    ├── data.json                    ← settings, no key
+    ├── main.js · manifest.json · styles.css
+```
+
+Naming rules:
+- Tracking note: `<PDF name without extension>.md`. A space and a number are appended if the name is taken.
+- Signed copy: `<PDF name> (signed).pdf`, with ` 2`, ` 3`... if taken.
+- Characters that Obsidian rejects (`\ / : * ? " < > | # ^ [ ]`) are replaced with `-`.
+
+## 3. Tracking note schema
+
+```yaml
+---
+lumin_source: "[[Contracts/NDA.pdf]]"
+lumin_source_missing: false
+lumin_document_id: "doc_abc123"
+lumin_workspace_id: "ws_123"
+lumin_signature_request_id: "696d0079..."
+lumin_status: signing              # shared | signing | signed | rejected | canceled | expired | failed
+lumin_api_status: NEED_TO_SIGN     # raw API value
+lumin_updated: 2026-11-30T10:00:00.000Z
+lumin_url: "https://app.luminpdf.com/..."
+lumin_signed_copy: ""              # "[[Lumin/Signed/NDA (signed).pdf]]" once downloaded
+lumin_expires: 2026-12-14T23:59:59.000Z
+lumin_title: "NDA"
+tags: [lumin]
+---
+# NDA.pdf
+
+This note tracks [[Contracts/NDA.pdf]] in your Lumin workspace. …
+```
+
+- The plugin writes only `lumin_*` properties and adds the `lumin` tag. Other properties and the body belong to the user.
+- A note counts as a tracking note when it has `lumin_source` and a valid `lumin_status`. Other notes in the folder are ignored.
+- Links use wiki-link syntax, so they're clickable in properties and in Bases.
+
+## 4. States and what you can do
+
+| State | Badge label | Group in the Shared tab | Share | Send | Refresh | Cancel | Download | Open on web |
+|-------|-------------|-------------------------|:-----:|:----:|:-------:|:------:|:--------:|:-----------:|
+| `local` | Local | (Local tab only) | ✓ | ✓ | | | | |
+| `shared` | Shared | Shared | | ✓ | | | | ✓ |
+| `signing` | Out for signature | Out for signature | | | ✓ | ✓ | | ✓ |
+| `signed` | Signed | Signed | | | | | ✓ | ✓ |
+| `rejected` | Rejected | Rejected | | ✓ | | | | ✓ |
+| `expired` | Expired | Expired | | ✓ | ✓ | | | ✓ |
+| `canceled` | Canceled | Canceled | | ✓ | | | | ✓ |
+| `failed` | Failed | Failed | | ✓ | | | | ✓ |
+
+This table is enforced by `src/shared/state.ts` (`canShare`, `canSend`, …). Send is hidden when the original PDF is missing.
+
+Order of groups in the Shared tab: Out for signature → Signed → Shared → Rejected → Expired → Canceled → Failed. Within a group, rows are sorted by most recently updated.
+
+## 5. Entry points
+
+```
+Ribbon icon "Open Lumin panel" ─────────┐
+Command "Open panel" ───────────────────┼──▶ Lumin panel (right sidebar)
+                                        │
+Command palette (Lumin: …) ─────────────┼──▶ action on the active file
+File context menu on a PDF ─────────────┼──▶ Share / Send
+Settings → Community plugins → Lumin ───┴──▶ Settings tab
+```
+
+### Commands
+
+The active file is either a PDF or a tracking note. A tracking note acts on its PDF.
+
+| Command (ID) | Shown when |
+|--------------|------------|
+| Open panel (`open-panel`) | Always |
+| Connect account (`connect-account`) | Always |
+| Disconnect account (`disconnect-account`) | Connected |
+| Share to workspace (`share-to-workspace`) | Active PDF is `local` |
+| Send for signature (`send-for-signature`) | Active PDF can be sent |
+| Refresh status (`refresh-status`) | Connected. Refreshes the active record if pending, otherwise all pending records. |
+| Download signed copy (`download-signed-copy`) | Active record is `signed` |
+| Cancel signature request (`cancel-signature-request`) | Active record is `signing` |
+| Open document on the web (`open-in-lumin`) | Active record has a URL |
+
+None of them have a default hotkey.
+
+### File context menu (PDF only)
+
+- **Share to Lumin workspace**, when the file is `local`
+- **Send for signature with Lumin**, when the file can be sent
+
+## 6. Screens
+
+### 6.1 Lumin panel
+
+```
+┌ Lumin ─────────────────────────────┐
+│ [ Local ] [ Shared workspace ]     │  tabs
+├────────────────────────────────────┤
+│ Local tab                          │
+│  [ Filter PDFs            ]        │
+│  Files here stay on this device…   │  hint
+│  NDA.pdf          [Local] ⇪ ✎      │  row: title, folder, badge, actions
+│  Contracts                         │
+│  Lease.pdf       [Shared]   ✎      │
+├────────────────────────────────────┤
+│ Shared workspace tab               │
+│                 [⟳ Refresh status] │  toolbar (or "Not connected…" hint)
+│  OUT FOR SIGNATURE (1)             │  group heading
+│  NDA.pdf  NDA · Contracts          │
+│      [Out for signature] ↗ ⟳ ✕ 📄  │
+│  SIGNED (1)                        │
+│  Lease.pdf          [Signed] ↗ ⤓ 📄│
+└────────────────────────────────────┘
+```
+
+Row actions (icon buttons with `aria-label`):
+
+| Icon | Label | Tab |
+|------|-------|-----|
+| upload-cloud | Share to workspace | Local |
+| pen-line | Send for signature | Local, Shared |
+| external-link | Open in Lumin | Shared |
+| refresh-cw | Refresh status | Shared |
+| download | Download signed copy | Shared |
+| x-circle | Cancel signature request | Shared |
+| file-text | Open tracking note | Shared |
+
+Clicking the row title opens the PDF, or the tracking note if the PDF was deleted.
+
+Empty states:
+- Local: "No PDFs in this vault." / "No matching PDFs."
+- Shared: "Nothing shared yet. Documents you share or send appear here."
+
+### 6.2 Flows
+
+**Connect**
+
+```
+Connect account ─▶ ConnectModal (password field)
+   ├─ Cancel ─▶ nothing stored
+   └─ Connect ─▶ GET /user/info + GET /workspaces/info with the candidate key
+        ├─ error ─▶ inline message, nothing stored
+        └─ ok ─▶ key → SecretStorage, workspace {id, name} → data.json, notice
+```
+
+**Share**
+
+```
+Share ─▶ (not connected? notice, stop) ─▶ read file locally
+     ─▶ UploadConfirmModal "Upload to Lumin?"  (skipped if "Confirm before sharing" is off)
+          ├─ Cancel ─▶ no request
+          └─ Upload ─▶ POST /documents ─▶ tracking note (shared) ─▶ notice
+```
+
+**Send for signature**
+
+```
+Send ─▶ (not connected? notice, stop)
+     ─▶ SendSignatureModal (form, local only, no requests)
+          ├─ Cancel ─▶ nothing
+          └─ Review and send ─▶ validation ─▶ read file locally
+               ─▶ UploadConfirmModal "Send for signature?"  (always shown, exactly once)
+                    ├─ Cancel ─▶ no request
+                    └─ "Upload and send" (Local) / "Send" (Shared)
+                         ├─ Local: POST /documents ─▶ tracking note (shared)
+                         └─ POST /signature_request/send ─▶ tracking note (signing)
+```
+
+**Cancel**: ConfirmModal "Cancel signature request?" → `PUT /signature_request/cancel/{id}` → `canceled`.
+
+**Status**: Refresh, or a poll every N minutes while the panel is open → `GET /signature_request/{id}` → mapped state written to the note.
+
+**Download**: `GET /signature_request/{id}/file?type=agreement` → PDF (directly, or through a signed URL fetched without the key) → new file in the signed copies folder → `lumin_signed_copy` → the file opens.
+
+### 6.3 Modals
+
+| Modal | Title | Content | Buttons |
+|-------|-------|---------|---------|
+| ConnectModal | Connect Lumin account | Where to get a key (owners only), storage note, password field, inline error | Cancel · Connect |
+| SendSignatureModal | Send for signature | Zone note, Title, Signing order toggle, Signers (order · name · email · remove), Add signer, Due date, Email heading, error line | Cancel · Review and send |
+| UploadConfirmModal (share) | Upload to Lumin? | File, Size, Workspace (location), "This file leaves your device…" | Cancel · Upload |
+| UploadConfirmModal (sign) | Send for signature? | File, Size, Workspace, Title, Due, steps (upload / copy sent / who gets emailed), numbered recipients | Cancel · Upload and send / Send |
+| ConfirmModal (cancel) | Cancel signature request? | Consequence, "can't be undone" | Back · Cancel request |
+
+Closing any modal counts as Cancel.
+
+### 6.4 Settings tab
+
+| Group | Setting | Control | Default |
+|-------|---------|---------|---------|
+| Account | Connection | Status text + Connect, or Test connection + Disconnect | Not connected |
+| Account | Server | Dropdown: Production / Sandbox | Production |
+| Uploads | Save uploads to | Dropdown: Workspace documents / My personal documents | Workspace |
+| Uploads | Confirm before sharing | Toggle (signing always asks) | On |
+| Uploads | Status check interval | Number of minutes, at least 1 | 2 |
+| Files | Tracking folder | Folder | `Lumin` |
+| Files | Signed copies folder | Folder | `Lumin/Signed` |
+
+Changing the server clears the cached workspace. Changing the tracking folder reloads tracking notes.
+
+## 7. Notices (copy)
+
+| Situation | Text |
+|-----------|------|
+| Connected | Connected to {workspace}. |
+| Disconnected | Disconnected from Lumin. The API key was removed from this device. |
+| Shared | Uploaded to {workspace}. |
+| Sent | Sent for signature to {n} signer(s). |
+| Canceled | Signature request canceled. |
+| Refreshed (one) | Status is unchanged. / Status: {state}. |
+| Refreshed (all) | Checked {n} requests, {u} updated[, {f} failed]. |
+| Nothing pending | No documents are out for signature. |
+| Signed copy saved | Signed copy saved to {path}. |
+| Not connected | Connect your Lumin account first (command: "Connect account"). |
+| Bad or expired key | Lumin rejected your API key. It may have been revoked or expired. Run "Connect account" to enter a new key. |
+| Network | Could not reach Lumin. Check your internet connection and try again. |
+| Too large (client) | This file is {x} MB, over the 200 MB upload limit. |
+| Too large (server) | Lumin says the file is too large for your plan (20 MB on free plans, 200 MB on paid plans). |
+| Rate limit | Lumin is limiting requests right now. Try again in a minute. |
+| Workspace unknown | Workspace unknown. Open the plugin settings and select "Test connection". |
+
+The source of these strings is `src/cloud/errors.ts` (`describeError`) and `src/main.ts`.
+
+## 8. Glossary
+
+| Term | Use in UI | Avoid |
+|------|-----------|-------|
+| Local | Files on this device, in the vault | "offline", "draft" |
+| Shared workspace | The user's Lumin workspace | "cloud" (internal term only), "sync" |
+| Share to workspace | Upload one file to Lumin | "sync", "publish" |
+| Send for signature | Create a signature request | "e-sign" as a verb |
+| Out for signature | State `signing` | "pending" |
+| Signed copy | Downloaded signed PDF | "signed version" (implies the original changed) |
+| Tracking note | The Markdown note per document | "metadata file" |
