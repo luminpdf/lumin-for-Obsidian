@@ -17,7 +17,9 @@ _Last updated: 2026-12-03 · branch `feat/lumin-plugin-mvp`_
 | Integration test on the real API | ⏳ Written, **not run yet** |
 | Manual checklist ([TESTING.md](TESTING.md)) | ⏳ Not run |
 | Open product/API questions | ⏳ 6 open ([PRD §10](PRD.md#10-open-questions)) |
-| Directory submission | ⏳ Blocked on verification and Q5 |
+| Repository | ✅ Moved to [luminpdf/lumin-for-Obsidian](https://github.com/luminpdf/lumin-for-Obsidian) (private) |
+| Release | ✅ [0.1.0](https://github.com/luminpdf/lumin-for-Obsidian/releases/tag/0.1.0) published 2026-12-03 |
+| Directory submission | ⏳ Blocked: repo must be public (needs an org owner or admin access), and Q5 |
 
 ## Phases (done)
 
@@ -71,12 +73,14 @@ Full detail, files and tests for each step are in [UX_PLAN.md](UX_PLAN.md). Its 
 - [ ] Q6 Mobile in v0.1 or not
 - [ ] Document endpoints the panel needs (read, replace, delete, list, events): see [UX_PLAN.md §5](UX_PLAN.md#5-ask-the-lumin-api-team)
 
-### 4. Release v0.1.0 — owner: dev
+### 4. Release and submit — owner: dev, with an org owner
 
-- [ ] Merge `feat/lumin-plugin-mvp` into `main` through a PR.
-- [ ] `npm version 0.1.0` (already the version; bump if needed). Tag `0.1.0`, no `v` prefix.
-- [ ] GitHub release with `main.js`, `manifest.json` and `styles.css`.
-- [ ] Make the repo public (directory requirement). Submit through the Obsidian Community developer dashboard and review the automated scorecard.
+- [x] Merge `feat/lumin-plugin-mvp` into `main` (PR #1).
+- [x] Release `0.1.0` (tag without `v`, matching `manifest.json`) with `main.js`, `manifest.json` and `styles.css`.
+- [x] Move the repo to the `luminpdf` organisation.
+- [ ] Q5: legal name for `LICENSE` and the manifest `author`. If it changes, bump to `0.1.1` (`npm version patch` updates `manifest.json` and `versions.json`) and release again.
+- [ ] An org owner makes the repo public, or gives the maintainer admin access. Update the repo description: it still says "PDF + eSign".
+- [ ] Submit on [community.obsidian.md](https://community.obsidian.md): sign in with an Obsidian account, link GitHub, **Add your plugin**. The automated review reads `manifest.json` on the default branch; fix anything it reports with a new release.
 
 ## Backlog
 
