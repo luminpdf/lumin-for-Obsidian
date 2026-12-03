@@ -29,7 +29,7 @@ Each entry records a choice that the code alone doesn't explain, especially wher
 | [D-14](#d-14) | Command named "Open document on the web" | Accepted |
 | [D-15](#d-15) | Unminified bundle | Accepted |
 | [D-16](#d-16) | Declarative settings with fallback | Accepted |
-| [D-17](#d-17) | Copyright holder placeholder "Lumin" | Accepted |
+| [D-17](#d-17) | Copyright holder and author "Lumin" | Accepted |
 | [D-18](#d-18) | Integration test against a production test account | Accepted |
 | [D-19](#d-19) | Gate enforcement through single-use tickets | Accepted |
 | [D-20](#d-20) | Local zone talks to the vault through `VaultPort` | Accepted |
