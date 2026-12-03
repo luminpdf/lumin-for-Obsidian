@@ -209,5 +209,5 @@ These come from the product brief and must not change without a product decision
 | Q2 | Can `POST /signature_request/send` accept a `document_id`? Do requests show up in the workspace? | Lumin API team |
 | Q3 | Fix the docs: `Authorization: API-key` doesn't work, only `X-API-Key` and Basic auth do | Lumin docs |
 | Q4 | Is the sandbox official, and how does a developer get access? | Lumin API team |
-| Q5 | Legal entity name for `LICENSE` and the manifest `author` | Product / legal |
+| Q5 | ~~Legal entity name for `LICENSE` and the manifest `author`~~ Closed 2026-12-03: keep "Lumin" ([D-17](DECISIONS.md#d-17)) | Product / legal |
 | Q6 | Ship with mobile support or desktop only? | Product, after the mobile pass |

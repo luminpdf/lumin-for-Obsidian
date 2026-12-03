@@ -19,7 +19,7 @@ _Last updated: 2026-12-03 · branch `feat/lumin-plugin-mvp`_
 | Open product/API questions | ⏳ 6 open ([PRD §10](PRD.md#10-open-questions)) |
 | Repository | ✅ Moved to [luminpdf/lumin-for-Obsidian](https://github.com/luminpdf/lumin-for-Obsidian) (private) |
 | Release | ✅ [0.1.0](https://github.com/luminpdf/lumin-for-Obsidian/releases/tag/0.1.0) published 2026-12-03 |
-| Directory submission | ⏳ Blocked: repo must be public (needs an org owner or admin access), and Q5 |
+| Directory submission | ⏳ Blocked: the repo must be public (needs an org owner, or admin access for the maintainer) |
 
 ## Phases (done)
 
@@ -69,7 +69,7 @@ Full detail, files and tests for each step are in [UX_PLAN.md](UX_PLAN.md). Its 
 - [ ] Q2 `document_id` on signature send (avoids uploading twice)
 - [ ] Q3 Fix the auth header in the docs
 - [ ] Q4 Sandbox access
-- [ ] Q5 Legal entity for `LICENSE` and the manifest
+- [x] Q5 Author for `LICENSE` and the manifest: keep "Lumin" ([D-17](DECISIONS.md#d-17))
 - [ ] Q6 Mobile in v0.1 or not
 - [ ] Document endpoints the panel needs (read, replace, delete, list, events): see [UX_PLAN.md §5](UX_PLAN.md#5-ask-the-lumin-api-team)
 
@@ -78,7 +78,7 @@ Full detail, files and tests for each step are in [UX_PLAN.md](UX_PLAN.md). Its 
 - [x] Merge `feat/lumin-plugin-mvp` into `main` (PR #1).
 - [x] Release `0.1.0` (tag without `v`, matching `manifest.json`) with `main.js`, `manifest.json` and `styles.css`.
 - [x] Move the repo to the `luminpdf` organisation.
-- [ ] Q5: legal name for `LICENSE` and the manifest `author`. If it changes, bump to `0.1.1` (`npm version patch` updates `manifest.json` and `versions.json`) and release again.
+- [x] Q5: keep "Lumin" as `LICENSE` holder and manifest `author` ([D-17](DECISIONS.md#d-17)). No new release needed.
 - [ ] An org owner makes the repo public, or gives the maintainer admin access. Update the repo description: it still says "PDF + eSign".
 - [ ] Submit on [community.obsidian.md](https://community.obsidian.md): sign in with an Obsidian account, link GitHub, **Add your plugin**. The automated review reads `manifest.json` on the default branch; fix anything it reports with a new release.
 
