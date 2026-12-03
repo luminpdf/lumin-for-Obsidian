@@ -1,6 +1,6 @@
 {
 	"name": "obsidian-pdf-export-live-preview",
-	"version": "0.1.1",
+	"version": "0.1.2",
 	"description": "Export notes to PDF with a live preview, page setup, headers, footers, page breaks and bookmarks. See every PDF in your vault in one panel and upload them to Lumin.",
 	"main": "main.js",
 	"type": "module",

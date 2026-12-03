@@ -4,6 +4,8 @@ All notable changes to this plugin. The format follows [Keep a Changelog](https:
 
 ## [Unreleased]
 
+## [0.1.2] - 2026-12-03
+
 ### Changed
 - Renamed the plugin to **PDF Export with Live Preview**, with the new ID `pdf-export-live-preview` ([D-30](docs/DECISIONS.md#d-30)). If you installed an earlier build by hand, reinstall it into `.obsidian/plugins/pdf-export-live-preview/` and set your settings and hotkeys again. Your API key stays connected.
 - The README now leads with Export to PDF; uploading to Lumin is described after it.
@@ -45,6 +47,7 @@ First release.
 - The panel lists only documents uploaded from this vault.
 - Mobile hasn't been tested on a device. Export to PDF is desktop only.
 
-[Unreleased]: https://github.com/luminpdf/obsidian-pdf-export-live-preview/compare/0.1.1...main
+[Unreleased]: https://github.com/luminpdf/obsidian-pdf-export-live-preview/compare/0.1.2...main
+[0.1.2]: https://github.com/luminpdf/obsidian-pdf-export-live-preview/releases/tag/0.1.2
 [0.1.1]: https://github.com/luminpdf/obsidian-pdf-export-live-preview/releases/tag/0.1.1
 [0.1.0]: https://github.com/luminpdf/obsidian-pdf-export-live-preview/releases/tag/0.1.0
