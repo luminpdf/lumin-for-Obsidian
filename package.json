@@ -1,6 +1,6 @@
 {
 	"name": "lumin-for-obsidian",
-	"version": "0.1.0",
+	"version": "0.1.1",
 	"description": "Upload PDFs from your vault to your Lumin workspace, and export notes to PDF with a live preview.",
 	"main": "main.js",
 	"type": "module",

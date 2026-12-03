@@ -4,6 +4,8 @@ All notable changes to this plugin. The format follows [Keep a Changelog](https:
 
 ## [Unreleased]
 
+## [0.1.1] - 2026-12-03
+
 ### Fixed
 - The upload confirmation no longer says the file "leaves your device". It says a copy is uploaded to Lumin and the file in your vault stays as it is.
 
@@ -39,5 +41,6 @@ First release.
 - The panel lists only documents uploaded from this vault.
 - Mobile hasn't been tested on a device. Export to PDF is desktop only.
 
-[Unreleased]: https://github.com/luminpdf/lumin-for-Obsidian/compare/0.1.0...main
+[Unreleased]: https://github.com/luminpdf/lumin-for-Obsidian/compare/0.1.1...main
+[0.1.1]: https://github.com/luminpdf/lumin-for-Obsidian/releases/tag/0.1.1
 [0.1.0]: https://github.com/luminpdf/lumin-for-Obsidian/releases/tag/0.1.0
