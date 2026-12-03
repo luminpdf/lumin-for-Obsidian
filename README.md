@@ -24,7 +24,7 @@ A file moves from Local to Shared only when you choose **Upload** and confirm. T
   | `api.luminpdf.com` | Check your API key and workspace, list your Spaces, upload documents. |
   | `api-sandbox.luminpdf.com` | The same, only if you switch **Server** to *Sandbox* in settings (for testing). |
 
-- **Which files leave your device, and when:**
+- **Which files are sent to Lumin, and when** (a copy is uploaded; the file in your vault stays as it is):
   - **Upload**: the one PDF you picked, after you confirm. You can turn this confirmation off in settings, except after an export, for a new version, and for a file that was uploaded before.
   - **Never sent**: your notes, tracking notes, other files and vault structure.
   - **Export to PDF** runs entirely on your device and sends nothing. The PDF is saved in your vault; sharing it to Lumin is a separate step that you choose.

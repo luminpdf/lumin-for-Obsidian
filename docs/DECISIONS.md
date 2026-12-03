@@ -29,7 +29,7 @@ Each entry records a choice that the code alone doesn't explain, especially wher
 | [D-14](#d-14) | Command named "Open document on the web" | Accepted |
 | [D-15](#d-15) | Unminified bundle | Accepted |
 | [D-16](#d-16) | Declarative settings with fallback | Accepted |
-| [D-17](#d-17) | Copyright holder placeholder "Lumin" | Needs owner |
+| [D-17](#d-17) | Copyright holder and author "Lumin" | Accepted |
 | [D-18](#d-18) | Integration test against a production test account | Accepted |
 | [D-19](#d-19) | Gate enforcement through single-use tickets | Accepted |
 | [D-20](#d-20) | Local zone talks to the vault through `VaultPort` | Accepted |
@@ -168,8 +168,8 @@ Each entry records a choice that the code alone doesn't explain, especially wher
 <a id="d-17"></a>
 ## D-17 · Copyright holder
 
-- **Date:** 2026-11-30 · **Status:** Needs owner
-- **Decision:** `LICENSE` and the manifest `author` say "Lumin" as a placeholder. Replace with the legal entity name before submitting to the directory (PRD Q5).
+- **Date:** 2026-11-30, settled 2026-12-03 · **Status:** Accepted
+- **Decision:** `LICENSE` and the manifest `author` say "Lumin". On 2026-12-03 the maintainer decided to keep "Lumin" rather than a full legal entity name, which closes PRD Q5. The repository lives in the `luminpdf` GitHub organisation.
 
 <a id="d-18"></a>
 ## D-18 · Integration test against a production test account

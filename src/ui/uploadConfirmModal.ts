@@ -67,7 +67,7 @@ export class UploadConfirmModal extends Modal {
 		if (signing && p.expiresAt) item('Due', p.expiresAt.toLocaleDateString());
 
 		const steps: string[] = [];
-		if (p.uploadToWorkspace) steps.push('This file leaves your device and is uploaded to Lumin.');
+		if (p.uploadToWorkspace) steps.push('A copy of this file is uploaded to Lumin. The file in your vault stays as it is.');
 		if (signing) {
 			steps.push('A copy is sent to Lumin to create the signature request.');
 			steps.push(
