@@ -1,9 +1,9 @@
 {
-	"id": "lumin",
-	"name": "Lumin",
+	"id": "pdf-export-live-preview",
+	"name": "PDF Export with Live Preview",
 	"version": "0.1.1",
 	"minAppVersion": "1.11.4",
-	"description": "Upload PDFs from your vault to your Lumin workspace, and export notes to PDF with a live preview.",
+	"description": "Export notes to PDF with a live preview, page setup, headers, footers, page breaks and bookmarks. See every PDF in your vault in one panel and upload them to Lumin.",
 	"author": "Lumin",
 	"authorUrl": "https://www.luminpdf.com",
 	"isDesktopOnly": false

@@ -1,7 +1,7 @@
 {
-	"name": "lumin-for-obsidian",
+	"name": "obsidian-pdf-export-live-preview",
 	"version": "0.1.1",
-	"description": "Upload PDFs from your vault to your Lumin workspace, and export notes to PDF with a live preview.",
+	"description": "Export notes to PDF with a live preview, page setup, headers, footers, page breaks and bookmarks. See every PDF in your vault in one panel and upload them to Lumin.",
 	"main": "main.js",
 	"type": "module",
 	"private": true,
@@ -16,9 +16,11 @@
 	},
 	"keywords": [
 		"obsidian",
-		"lumin",
 		"pdf",
-		"esignature"
+		"export",
+		"pdf-export",
+		"live-preview",
+		"lumin"
 	],
 	"license": "MIT",
 	"devDependencies": {

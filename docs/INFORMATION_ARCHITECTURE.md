@@ -12,7 +12,7 @@ How the plugin's objects, states, entry points, screens and copy fit together. T
 | **Signature request** | Lumin | Send for signature | `lumin_signature_request_id` |
 | **Signed copy** | Signed copies folder (default `Lumin/Signed/`) | Download signed copy | Vault path; linked from `lumin_signed_copy` |
 | **API key** | Obsidian SecretStorage, ID `lumin-api-key` | Connect account | Never shown again after entry |
-| **Settings** | `.obsidian/plugins/lumin/data.json` | Settings tab | No secrets ([D-03](DECISIONS.md#d-03)) |
+| **Settings** | `.obsidian/plugins/pdf-export-live-preview/data.json` | Settings tab | No secrets ([D-03](DECISIONS.md#d-03)) |
 
 Relationships:
 
@@ -38,7 +38,7 @@ A PDF has at most one tracking note. Sending again replaces the tracked request 
 │   └── Signed/                      ← signed copies folder (setting)
 │       ├── NDA (signed).pdf
 │       └── NDA (signed) 2.pdf       ← second download, never overwrites
-└── .obsidian/plugins/lumin/
+└── .obsidian/plugins/pdf-export-live-preview/
     ├── data.json                    ← settings and Activity log, no key
     ├── main.js · manifest.json · styles.css
 ```

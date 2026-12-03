@@ -7,7 +7,7 @@ Each entry records a choice that the code alone doesn't explain, especially wher
 - Statuses: **Accepted** (in effect), **Needs owner** (in effect but a human should confirm), **Proposed**, **Superseded by D-xx**.
 - Add new entries at the end with the next ID. Don't renumber. To reverse a decision, add a new entry and mark the old one superseded.
 
-**Next ID: D-30**
+**Next ID: D-31**
 
 ## Index
 
@@ -284,3 +284,16 @@ Each entry records a choice that the code alone doesn't explain, especially wher
   - The user-visible verb is **Upload** everywhere. The command is **Upload PDF** (the directory lint forbids the plugin name in command names); its ID stays `share-to-workspace`.
 - **Consequences:** "Last" tells the user there may be earlier copies without the panel tracking them. Notes written before the date was recorded show **Uploaded** until the file is uploaded again or the date is backfilled from the Activity log. The duplicate warning relies on the per-device Activity log, so it is best effort.
 
+## D-30 · Feature-first plugin name, new ID and repository name
+
+**Status:** Accepted
+
+**Context.** The plugin was listed as "Lumin" (ID `lumin`) in the repository `lumin-for-Obsidian`. People browsing the community plugins search for what a plugin does, and the main feature that works without an account is Export to PDF with a live preview. Obsidian also asks that plugin names and IDs don't contain "Obsidian".
+
+**Decision.** Before the first directory submission:
+- Name: **PDF Export with Live Preview**. Lumin is left out of the name to keep it short in the command palette and the directory, and so it doesn't suggest that exporting needs a Lumin account. Lumin still shows as the author and in the description.
+- ID: `pdf-export-live-preview` (`advanced-pdf-export` is already taken by another plugin).
+- Repository: `luminpdf/obsidian-pdf-export-live-preview`.
+- The README leads with the export features and puts Lumin upload after them.
+
+**Consequences.** The ID can't change after the plugin is in the directory. Anyone who installed a build with the old ID by hand must reinstall into `.obsidian/plugins/pdf-export-live-preview/`; their settings in the old folder aren't carried over, and hotkeys bound to the old command IDs must be set again. The API key is unaffected, because the secret ID `lumin-api-key` doesn't depend on the plugin ID (D-03). In-app labels (panel title "Lumin", the `lumin_*` properties and the `Lumin/Tracking/` folder) are unchanged.

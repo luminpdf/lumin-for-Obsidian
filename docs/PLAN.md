@@ -17,8 +17,8 @@ _Last updated: 2026-12-03 · branch `feat/lumin-plugin-mvp`_
 | Integration test on the real API | ⏳ Written, **not run yet** |
 | Manual checklist ([TESTING.md](TESTING.md)) | ⏳ Not run |
 | Open product/API questions | ⏳ 6 open ([PRD §10](PRD.md#10-open-questions)) |
-| Repository | ✅ Moved to [luminpdf/lumin-for-Obsidian](https://github.com/luminpdf/lumin-for-Obsidian) (private) |
-| Release | ✅ [0.1.0](https://github.com/luminpdf/lumin-for-Obsidian/releases/tag/0.1.0) published 2026-12-03 |
+| Repository | ✅ Moved to [luminpdf/obsidian-pdf-export-live-preview](https://github.com/luminpdf/obsidian-pdf-export-live-preview) (private) |
+| Release | ✅ [0.1.0](https://github.com/luminpdf/obsidian-pdf-export-live-preview/releases/tag/0.1.0) published 2026-12-03 |
 | Directory submission | ⏳ Blocked: the repo must be public (needs an org owner, or admin access for the maintainer) |
 
 ## Phases (done)
@@ -58,7 +58,7 @@ Full detail, files and tests for each step are in [UX_PLAN.md](UX_PLAN.md). Its 
 
 ### 2. Manual pass in Obsidian — owner: dev
 
-- [ ] Build (`npm run build`) and copy `main.js`, `manifest.json` and `styles.css` to `<vault>/.obsidian/plugins/lumin/`.
+- [ ] Build (`npm run build`) and copy `main.js`, `manifest.json` and `styles.css` to `<vault>/.obsidian/plugins/pdf-export-live-preview/`.
 - [ ] Run TESTING.md T-1.x, T-2.x, T-5.x, T-7.x, T-8.x and T-9.x on desktop. T-3.x and T-4.x (signing) are skipped while signing is off.
 - [ ] Mobile pass (T-5.7). Decide on `isDesktopOnly` ([D-11](DECISIONS.md#d-11)).
 - [ ] Take screenshots for the README and the directory listing.

@@ -13,9 +13,8 @@ npm run build     # type check + bundle
 `test/integration/lumin.integration.test.ts` runs the cloud flow against the real API. It is skipped unless `LUMIN_API_KEY` is set.
 
 ```bash
-git clone https://github.com/luminpdf/lumin-for-Obsidian.git
-cd lumin-for-Obsidian
-git checkout feat/lumin-plugin-mvp
+git clone https://github.com/luminpdf/obsidian-pdf-export-live-preview.git
+cd obsidian-pdf-export-live-preview
 npm ci
 printf 'LUMIN_API_KEY=%s\n' '<key>' > .env.local   # gitignored; or export LUMIN_API_KEY
 npm run test:integration                             # LUMIN_ENV=sandbox to use the sandbox
@@ -32,7 +31,7 @@ The uploaded documents stay in the workspace; delete them by hand if needed. The
 
 ## Manual checklist
 
-Install by copying `main.js`, `manifest.json` and `styles.css` into `<vault>/.obsidian/plugins/lumin/`. Use a throwaway vault. Watch network traffic in the developer tools (View → Toggle developer tools → Network, "Preserve log" on).
+Install by copying `main.js`, `manifest.json` and `styles.css` into `<vault>/.obsidian/plugins/pdf-export-live-preview/`. Use a throwaway vault. Watch network traffic in the developer tools (View → Toggle developer tools → Network, "Preserve log" on).
 
 ### Phase 1: Local zone
 
