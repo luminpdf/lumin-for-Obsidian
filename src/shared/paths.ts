@@ -17,6 +17,15 @@ export function extension(path: string): string {
 	return dot > 0 ? name.slice(dot + 1).toLowerCase() : '';
 }
 
+/**
+ * Base name of the tracking note for a source file: `NDA.pdf` → `NDA (Lumin)`.
+ * The suffix keeps the note from showing up as a duplicate of the PDF when both
+ * sit in the same folder (the file explorer hides extensions).
+ */
+export function trackingNoteBase(sourcePath: string): string {
+	return `${stem(sourcePath)} (Lumin)`;
+}
+
 /** Removes characters Obsidian rejects in file names. */
 export function safeFileName(name: string): string {
 	const cleaned = name.replace(/[\\/:*?"<>|#^[\]]/g, '-').trim();

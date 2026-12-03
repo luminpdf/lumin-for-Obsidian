@@ -5,14 +5,19 @@ import { describeError } from './cloud/errors';
 import { LuminClient } from './cloud/luminClient';
 import { StatusPoller } from './cloud/statusPoller';
 import { UploadGate } from './cloud/uploadGate';
+import { canExportPdf } from './export/electronPdf';
+import { PdfExporter } from './export/pdfExporter';
 import { ObsidianVaultPort } from './local/obsidianVaultPort';
 import { isPdfPath, listPdfs } from './local/pdfIndex';
 import { TrackingStore } from './local/trackingStore';
+import { type ActivityEntry, addActivity, lastUploadOf, renameInActivity } from './shared/activity';
+import { FEATURES } from './shared/features';
 import { STATE_LABEL, canCancel, canDownload, canRefresh, canSend, canShare } from './shared/state';
 import type { TrackingRecord } from './shared/types';
 import { type LuminSettings, sanitizeSettings } from './settings';
 import { ConfirmModal } from './ui/confirmModal';
 import { ConnectModal } from './ui/connectModal';
+import { ExportPdfModal } from './ui/exportPdfModal';
 import { LuminView, VIEW_TYPE_LUMIN, type ViewHost } from './ui/luminView';
 import { SendSignatureModal } from './ui/sendSignatureModal';
 import { LuminSettingTab } from './ui/settingsTab';
@@ -48,6 +53,9 @@ export default class LuminPlugin extends Plugin {
 			vault: this.vaultPort,
 			settings: () => this.settings,
 			saveSettings: () => this.saveSettings(),
+			log: (e) => this.logActivity(e),
+			lastUpload: (path) => lastUploadOf(this.settings.activity, path),
+			signingEnabled: () => FEATURES.signing,
 		});
 
 		this.poller = new StatusPoller({
@@ -68,8 +76,17 @@ export default class LuminPlugin extends Plugin {
 
 		this.app.workspace.onLayoutReady(async () => {
 			await this.store.load();
-			this.registerEvent(this.app.vault.on('rename', (f, old) => void this.store.handleRename(f.path, old)));
-			this.registerEvent(this.app.vault.on('delete', (f) => void this.store.handleDelete(f.path)));
+			this.registerEvent(
+				this.app.vault.on('rename', (f, old) => {
+					void this.store.handleRename(f.path, old);
+					const moved = renameInActivity(this.settings.activity, old, f.path);
+					if (moved) {
+						this.settings.activity = moved;
+						void this.saveSettings();
+					}
+				}),
+			);
+			this.registerEvent(this.app.vault.on('delete', (f) => void this.onDelete(f.path)));
 			this.registerEvent(this.app.vault.on('create', (f) => void this.store.handleCreate(f.path)));
 		});
 	}
@@ -86,6 +103,14 @@ export default class LuminPlugin extends Plugin {
 		await this.store.load();
 	}
 
+	/** A deleted tracking note makes its PDF Local again; say that the copy in Lumin stays. */
+	private async onDelete(path: string): Promise<void> {
+		const dropped = await this.store.handleDelete(path);
+		if (dropped && !dropped.sourceMissing) {
+			new Notice(`Tracking note deleted. "${dropped.sourcePath.split('/').pop() ?? dropped.sourcePath}" now shows as Local. Its copy in Lumin wasn't deleted.`);
+		}
+	}
+
 	restartPolling(): void {
 		this.poller.restart();
 	}
@@ -94,6 +119,17 @@ export default class LuminPlugin extends Plugin {
 
 	private registerCommands(): void {
 		this.addCommand({ id: 'open-panel', name: 'Open panel', callback: () => void this.activateView() });
+
+		this.addCommand({
+			id: 'export-to-pdf',
+			name: 'Export note to PDF',
+			checkCallback: (checking) => {
+				const f = this.app.workspace.getActiveFile();
+				if (!f || f.extension !== 'md' || !canExportPdf()) return false;
+				if (!checking) this.exportPdf(f);
+				return true;
+			},
+		});
 
 		this.addCommand({
 			id: 'connect-account',
@@ -113,7 +149,7 @@ export default class LuminPlugin extends Plugin {
 
 		this.addCommand({
 			id: 'share-to-workspace',
-			name: 'Share to workspace',
+			name: 'Upload PDF',
 			checkCallback: (checking) => {
 				const path = this.activePdfPath();
 				if (!path || !canShare(this.store.stateOf(path))) return false;
@@ -122,6 +158,22 @@ export default class LuminPlugin extends Plugin {
 			},
 		});
 
+		if (FEATURES.signing) this.registerSigningCommands();
+
+		this.addCommand({
+			id: 'open-in-lumin',
+			name: 'Open document on the web',
+			checkCallback: (checking) => {
+				const r = this.activeRecord();
+				if (!r?.url) return false;
+				if (!checking) this.openInLumin(r);
+				return true;
+			},
+		});
+	}
+
+	/** Send, cancel, refresh and download. Registered only while signing is on (D-28). */
+	private registerSigningCommands(): void {
 		this.addCommand({
 			id: 'send-for-signature',
 			name: 'Send for signature',
@@ -167,33 +219,31 @@ export default class LuminPlugin extends Plugin {
 				return true;
 			},
 		});
-
-		this.addCommand({
-			id: 'open-in-lumin',
-			name: 'Open document on the web',
-			checkCallback: (checking) => {
-				const r = this.activeRecord();
-				if (!r?.url) return false;
-				if (!checking) this.openInLumin(r);
-				return true;
-			},
-		});
 	}
 
 	private registerFileMenu(): void {
 		this.registerEvent(
 			this.app.workspace.on('file-menu', (menu, file) => {
+				if (file instanceof TFile && file.extension === 'md' && canExportPdf()) {
+					menu.addItem((i) =>
+						i
+							.setTitle('Export to PDF (Advanced)')
+							.setIcon('file-output')
+							.onClick(() => this.exportPdf(file)),
+					);
+					return;
+				}
 				if (!(file instanceof TFile) || file.extension.toLowerCase() !== 'pdf') return;
 				const state = this.store.stateOf(file.path);
 				if (canShare(state)) {
 					menu.addItem((i) =>
 						i
-							.setTitle('Share to Lumin workspace')
+							.setTitle('Upload to Lumin')
 							.setIcon('upload-cloud')
 							.onClick(() => void this.share(file.path)),
 					);
 				}
-				if (canSend(state)) {
+				if (FEATURES.signing && canSend(state)) {
 					menu.addItem((i) =>
 						i
 							.setTitle('Send for signature with Lumin')
@@ -250,9 +300,74 @@ export default class LuminPlugin extends Plugin {
 		new Notice('Disconnected from Lumin. The API key was removed from this device.');
 	}
 
-	async share(path: string): Promise<void> {
-		const r = await this.run(() => this.cloud.share(path));
+	/** Export to PDF (Local only). Afterwards, offers to share the new PDF to Lumin. */
+	exportPdf(file: TFile): void {
+		new ExportPdfModal(
+			this.app,
+			file,
+			new PdfExporter(this.app),
+			this.settings.exportOptions,
+			(o) => {
+				this.settings.exportOptions = o;
+				void this.saveSettings();
+			},
+			(path) => {
+				this.logActivity({ at: new Date().toISOString(), kind: 'exported', path });
+				void this.afterExport(path);
+			},
+		).open();
+	}
+
+	/** Adds an Activity entry, saves it and redraws the panel. */
+	logActivity(entry: ActivityEntry): void {
+		this.settings.activity = addActivity(this.settings.activity, entry);
+		void this.saveSettings();
+		this.refreshViews();
+	}
+
+	/** After an export: ask whether to share the new PDF, in a modal. */
+	private async afterExport(path: string): Promise<void> {
+		if (!this.cloud.isConnected()) {
+			const connect = await ConfirmModal.ask(
+				this.app,
+				'Upload to Lumin?',
+				`Your PDF was saved to ${path}. Connect your Lumin account to upload it, or upload it later from the Lumin panel.`,
+				'Connect and upload',
+				{ cancelText: 'Not now', cta: true },
+			);
+			if (connect) this.openConnectModal(() => void this.share(path, { afterExport: true }));
+			return;
+		}
+		await this.share(path, { afterExport: true });
+	}
+
+	/** Upload from the panel: connect first if needed, then the usual confirmation. */
+	upload(path: string): void {
+		if (!this.cloud.isConnected()) {
+			this.openConnectModal(() => void this.share(path));
+			return;
+		}
+		void this.share(path);
+	}
+
+	async share(path: string, opts: { afterExport?: boolean } = {}): Promise<void> {
+		const r = await this.run(() => this.cloud.share(path, opts));
 		if (r) new Notice(`Uploaded to ${this.settings.workspace?.name ?? 'Lumin'}.`);
+	}
+
+	/** Upload an edited, already uploaded PDF as a new Lumin document (connects first if needed). */
+	newVersion(record: TrackingRecord): void {
+		const go = async (): Promise<void> => {
+			const current = this.store.forNote(record.notePath) ?? record;
+			const r = await this.run(() => this.cloud.uploadNewVersion(current));
+			if (r === 'unchanged') new Notice('No changes found: the file matches the copy in Lumin.');
+			else if (r) new Notice('Uploaded a new version to Lumin.');
+		};
+		if (!this.cloud.isConnected()) {
+			this.openConnectModal(() => void go());
+			return;
+		}
+		void go();
 	}
 
 	async send(path: string): Promise<void> {
@@ -326,15 +441,27 @@ export default class LuminPlugin extends Plugin {
 			store: this.store,
 			listPdfs: () => listPdfs(this.vaultPort),
 			isConnected: () => this.cloud.isConnected(),
+			activity: () => this.settings.activity,
+			clearActivity: () => {
+				this.settings.activity = [];
+				void this.saveSettings();
+				this.refreshViews();
+			},
 			actions: {
 				openFile: (path) => void this.openFile(path),
-				share: (path) => void this.share(path),
-				send: (path) => void this.send(path),
-				cancel: (r) => void this.cancel(r),
-				refresh: (r) => void this.refresh(r),
-				refreshAll: () => void this.refreshAll(),
-				download: (r) => void this.download(r),
-				openInLumin: (r) => this.openInLumin(r),
+				upload: (path) => this.upload(path),
+				view: (r) => this.openInLumin(r),
+				newVersion: (r) => this.newVersion(r),
+				// Without these the panel shows no signing action (D-28).
+				...(FEATURES.signing
+					? {
+							send: (path: string) => void this.send(path),
+							cancel: (r: TrackingRecord) => void this.cancel(r),
+							refresh: (r: TrackingRecord) => void this.refresh(r),
+							refreshAll: () => void this.refreshAll(),
+							download: (r: TrackingRecord) => void this.download(r),
+						}
+					: {}),
 			},
 			panelOpened: () => this.poller.panelOpened(),
 			panelClosed: () => this.poller.panelClosed(),
@@ -346,6 +473,7 @@ export default class LuminPlugin extends Plugin {
 					this.app.vault.on('create', handler),
 					this.app.vault.on('delete', handler),
 					this.app.vault.on('rename', handler),
+					this.app.vault.on('modify', handler),
 				];
 				return () => refs.forEach((r) => this.app.vault.offref(r));
 			},

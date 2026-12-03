@@ -33,6 +33,7 @@ These come from the product brief (`docs/PRD.md` §4 and §7.1). Don't change th
 - The UI never calls `LuminClient` directly. Go through `CloudService`, and wrap actions in `main.run()` so errors become notices via `describeError`.
 - Tracking notes are written only through `TrackingStore`, and their properties only through `src/shared/frontmatter.ts`.
 - Never overwrite vault files. Use `availablePath`.
+- **Signing is switched off** (`FEATURES.signing` in `src/shared/features.ts`, D-28). Keep the signing code and tests working, but don't add signing UI outside that switch, and don't turn it on without a product decision.
 - Record non-obvious choices in `docs/DECISIONS.md` (the next ID is in that file). Update `CHANGELOG.md` under *Unreleased*.
 - Commit messages: `feat|fix|docs|test|chore: …`. Never commit `.env*`, `data.json` or `main.js`.
 
@@ -46,4 +47,5 @@ These come from the product brief (`docs/PRD.md` §4 and §7.1). Don't change th
 | Lumin API facts and evidence | `docs/RESEARCH.md` |
 | Why something is the way it is | `docs/DECISIONS.md` |
 | What's done and what's next | `docs/PLAN.md` |
+| Planned UX fixes for the panel, step by step | `docs/UX_PLAN.md` |
 | Manual and integration test steps | `docs/TESTING.md` |

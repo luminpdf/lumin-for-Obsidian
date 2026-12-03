@@ -6,6 +6,7 @@ interface Entry {
 	data?: ArrayBuffer;
 	fm?: Record<string, unknown>;
 	size: number;
+	mtime?: number;
 }
 
 /** In-memory VaultPort for unit tests. */
@@ -20,7 +21,7 @@ export class FakeVault implements VaultPort {
 	listFiles(): VaultFileInfo[] {
 		return [...this.files.entries()]
 			.filter(([, e]) => e.kind !== 'folder')
-			.map(([path, e]) => ({ path, extension: path.split('.').pop()!.toLowerCase(), size: e.size, mtime: 0 }));
+			.map(([path, e]) => ({ path, extension: path.split('.').pop()!.toLowerCase(), size: e.size, mtime: e.mtime ?? 0 }));
 	}
 
 	listMarkdownIn(folder: string): string[] {
@@ -69,6 +70,16 @@ export class FakeVault implements VaultPort {
 		if (this.files.has(path)) throw new Error(`exists ${path}`);
 		this.files.set(path, { kind: 'binary', data, size: data.byteLength });
 		this.writes.push(path);
+	}
+
+	/** Simulates editing a PDF outside the plugin: new bytes and a later modification time. */
+	editPdf(path: string, data: ArrayBuffer, mtime: number): void {
+		this.files.set(path, { kind: 'binary', data, size: data.byteLength, mtime });
+	}
+
+	/** Changes only the modification time (as sync tools sometimes do). */
+	touch(path: string, mtime: number): void {
+		this.files.get(path)!.mtime = mtime;
 	}
 
 	/** Simulates a rename in the vault (the store is notified separately). */

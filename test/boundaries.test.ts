@@ -39,9 +39,10 @@ describe('zone boundaries', () => {
 	it('finds source files in every zone', () => {
 		expect(inZone('local').length).toBeGreaterThan(0);
 		expect(inZone('shared').length).toBeGreaterThan(0);
+		expect(inZone('export').length).toBeGreaterThan(0);
 	});
 
-	it.each(['local', 'shared'])('src/%s never imports from src/cloud or src/ui', (zone) => {
+	it.each(['local', 'shared', 'export'])('src/%s never imports from src/cloud or src/ui', (zone) => {
 		const offenders = inZone(zone).flatMap((f) =>
 			imports(f)
 				.filter(({ spec }) => resolvesInto(f, spec, 'cloud') || resolvesInto(f, spec, 'ui') || /(^|\/)main$/.test(spec))
@@ -59,7 +60,7 @@ describe('zone boundaries', () => {
 		expect(offenders).toEqual([]);
 	});
 
-	it.each(['local', 'shared'])('src/%s has no network primitives', (zone) => {
+	it.each(['local', 'shared', 'export'])('src/%s has no network primitives', (zone) => {
 		const offenders = inZone(zone).filter((f) =>
 			/\b(requestUrl|request|fetch|XMLHttpRequest|WebSocket|EventSource|sendBeacon)\s*\(|new\s+(XMLHttpRequest|WebSocket|EventSource)\b/.test(
 				readFileSync(f, 'utf8').replace(/\/\/.*$|\/\*[\s\S]*?\*\//gm, ''),

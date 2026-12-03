@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { CloudService } from '../src/cloud/cloudService';
 import { NotConnectedError } from '../src/cloud/errors';
 import { FM } from '../src/shared/frontmatter';
-import { jsonResponse } from './helpers';
+import { jsonResponse, writeCalls } from './helpers';
 import { setup } from './setup';
 
 describe('CloudService connection', () => {
@@ -45,7 +45,7 @@ describe('CloudService.share', () => {
 		expect(t.confirm).toHaveBeenCalledOnce();
 		expect(r?.status).toBe('shared');
 		expect(t.store.stateOf('Contracts/NDA.pdf')).toBe('shared');
-		const fm = await t.vault.readFrontmatter('Lumin/NDA.md');
+		const fm = await t.vault.readFrontmatter('Lumin/NDA (Lumin).md');
 		expect(fm?.[FM.documentId]).toBe('doc_1');
 		expect(fm?.[FM.workspaceId]).toBe('ws_1');
 		expect(fm?.[FM.url]).toBe('https://app.luminpdf.com/viewer/doc_1');
@@ -54,7 +54,7 @@ describe('CloudService.share', () => {
 	it('sends nothing and writes nothing when the user cancels', async () => {
 		const t = setup({ confirm: false });
 		expect(await new CloudService(t.deps).share('Contracts/NDA.pdf')).toBeNull();
-		expect(t.http.fn).not.toHaveBeenCalled();
+		expect(writeCalls(t.http)).toEqual([]);
 		expect(t.vault.writes).toEqual([]);
 		expect(t.store.stateOf('Contracts/NDA.pdf')).toBe('local');
 	});
@@ -72,7 +72,7 @@ describe('CloudService.share', () => {
 		const svc = new CloudService(t.deps);
 		await svc.share('Contracts/NDA.pdf');
 		await expect(svc.share('Contracts/NDA.pdf')).rejects.toThrow(/already/);
-		expect(t.http.calls).toHaveLength(1);
+		expect(writeCalls(t.http)).toEqual(['POST /v1/documents']);
 	});
 
 	it('does not create a tracking note when the upload fails', async () => {

@@ -75,6 +75,20 @@ export function settings(overrides: Partial<LuminSettings> = {}): LuminSettings 
 	return { ...DEFAULT_SETTINGS, workspace: { id: 'ws_1', name: 'Acme' }, ...overrides };
 }
 
+/** Requests that change something in Lumin (everything except GET). */
+export function writeCalls(http: MockHttp): string[] {
+	return http.calls.filter((c) => (c.method ?? 'GET') !== 'GET').map((c) => `${c.method} ${new URL(c.url).pathname}`);
+}
+
+export function spacesResponse(spaces: Array<{ id: string; name: string }>): RequestUrlResponse {
+	return jsonResponse(200, {
+		page: 1,
+		limit: 50,
+		total_count: spaces.length,
+		data: spaces.map((s) => ({ space_id: s.id, name: s.name, role_of_user: 'member', total_members: 2 })),
+	});
+}
+
 export function bodyText(req: RequestUrlParam): string {
 	return typeof req.body === 'string' ? req.body : new TextDecoder().decode(req.body as ArrayBuffer);
 }

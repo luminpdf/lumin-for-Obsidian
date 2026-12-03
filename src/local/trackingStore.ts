@@ -1,7 +1,7 @@
 import { readRecord, toWikiLink, writeRecord } from '../shared/frontmatter';
-import { availablePath, basename, stem } from '../shared/paths';
+import { availablePath, basename, trackingNoteBase } from '../shared/paths';
+import { ensureTrackingReadme } from './trackingReadme';
 import type { DocState, TrackingInit, TrackingPatch, TrackingRecord } from '../shared/types';
-import { ensureBaseFile } from './baseFile';
 import type { VaultPort } from './vaultPort';
 
 type Listener = () => void;
@@ -39,6 +39,14 @@ export class TrackingStore {
 			const record = readRecord(path, await this.vault.readFrontmatter(path));
 			if (record) this.byNote.set(path, record);
 		}
+		if (this.byNote.size > 0) {
+			// Vaults with notes from before the README existed get one too.
+			try {
+				await ensureTrackingReadme(this.vault, this.folder());
+			} catch {
+				// A missing README never blocks loading.
+			}
+		}
 		this.emit();
 	}
 
@@ -71,10 +79,13 @@ export class TrackingStore {
 		}
 		const folder = this.folder();
 		await this.vault.ensureFolder(folder);
-		await ensureBaseFile(this.vault, folder);
-		const notePath = availablePath(folder, stem(init.sourcePath), 'md', (p) => this.vault.exists(p));
+		await ensureTrackingReadme(this.vault, folder);
+		const notePath = availablePath(folder, trackingNoteBase(init.sourcePath), 'md', (p) => this.vault.exists(p));
 		const record: TrackingRecord = {
 			...init,
+			location: init.location ?? null,
+			uploaded: init.uploaded ?? null,
+			uploadedAt: init.uploadedAt ?? null,
 			notePath,
 			sourceMissing: false,
 			updatedAt: this.now().toISOString(),
@@ -117,11 +128,16 @@ export class TrackingStore {
 		if (changed) this.emit();
 	}
 
-	/** Vault `delete` event. Deleting a tracking note returns its PDF to Local. */
-	async handleDelete(path: string): Promise<void> {
-		if (this.byNote.delete(path)) {
+	/**
+	 * Vault `delete` event. Deleting a tracking note returns its PDF to Local;
+	 * the dropped record is returned so the plugin can say so. Returns null for
+	 * any other file.
+	 */
+	async handleDelete(path: string): Promise<TrackingRecord | null> {
+		const dropped = this.byNote.get(path);
+		if (dropped && this.byNote.delete(path)) {
 			this.emit();
-			return;
+			return dropped;
 		}
 		for (const r of [...this.byNote.values()]) {
 			if (r.sourcePath === path && !r.sourceMissing) {
@@ -130,6 +146,7 @@ export class TrackingStore {
 				await this.update(r.notePath, { signedCopyPath: null });
 			}
 		}
+		return null;
 	}
 
 	/** Vault `create` event for notes created outside the plugin (e.g. sync). */

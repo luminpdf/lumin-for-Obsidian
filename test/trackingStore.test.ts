@@ -1,5 +1,4 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import { BASE_FILE_NAME } from '../src/local/baseFile';
 import { listPdfs } from '../src/local/pdfIndex';
 import { saveSignedCopy } from '../src/local/signedCopies';
 import { TrackingStore } from '../src/local/trackingStore';
@@ -38,11 +37,11 @@ describe('TrackingStore', () => {
 		expect(store.all()).toEqual([]);
 	});
 
-	it('creates a tracking note with properties and the .base file', async () => {
+	it('creates a tracking note with properties and no .base file', async () => {
 		const r = await store.create(init('Contracts/NDA.pdf'));
-		expect(r.notePath).toBe('Lumin/NDA.md');
-		expect(vault.exists(`Lumin/${BASE_FILE_NAME}`)).toBe(true);
-		const fm = await vault.readFrontmatter('Lumin/NDA.md');
+		expect(r.notePath).toBe('Lumin/NDA (Lumin).md');
+		expect([...vault.files.keys()].filter((p) => p.endsWith('.base'))).toEqual([]);
+		const fm = await vault.readFrontmatter('Lumin/NDA (Lumin).md');
 		expect(fm?.[FM.source]).toBe('[[Contracts/NDA.pdf]]');
 		expect(fm?.[FM.status]).toBe('shared');
 		expect(fm?.[FM.documentId]).toBe('doc_1');
@@ -55,7 +54,15 @@ describe('TrackingStore', () => {
 		vault.addPdf('Other/NDA.pdf');
 		await store.create(init('Contracts/NDA.pdf'));
 		const second = await store.create(init('Other/NDA.pdf'));
-		expect(second.notePath).toBe('Lumin/NDA 2.md');
+		expect(second.notePath).toBe('Lumin/NDA (Lumin) 2.md');
+	});
+
+	it('names the note differently from a PDF kept in the tracking folder', async () => {
+		vault.addPdf('Lumin/Welcome.pdf');
+		const r = await store.create(init('Lumin/Welcome.pdf'));
+		expect(r.notePath).toBe('Lumin/Welcome (Lumin).md');
+		expect(store.forSource('Lumin/Welcome.pdf')?.notePath).toBe(r.notePath);
+		expect(listPdfs(vault).map((f) => f.path)).toContain('Lumin/Welcome.pdf');
 	});
 
 	it('refuses to track the same source twice', async () => {
@@ -78,35 +85,58 @@ describe('TrackingStore', () => {
 		expect(store.all()).toEqual([]);
 	});
 
+	it('adds a README to the tracking folder with the first note, and never overwrites it', async () => {
+		await store.create(init('Contracts/NDA.pdf'));
+		expect(vault.exists('Lumin/README.md')).toBe(true);
+		vault.files.set('Lumin/README.md', { kind: 'text', text: 'my own words', size: 12 });
+		await store.create(init('Contracts/Lease.pdf'));
+		expect(vault.files.get('Lumin/README.md')?.text).toBe('my own words');
+		const fresh = new TrackingStore(vault, () => 'Lumin');
+		await fresh.load();
+		expect(fresh.all().map((r) => r.notePath).sort()).toEqual(['Lumin/Lease (Lumin).md', 'Lumin/NDA (Lumin).md']);
+	});
+
+	it('adds the README on load to a folder that already has notes', async () => {
+		await store.create(init('Contracts/NDA.pdf'));
+		vault.files.delete('Lumin/README.md');
+		await new TrackingStore(vault, () => 'Lumin').load();
+		expect(vault.exists('Lumin/README.md')).toBe(true);
+	});
+
+	it('creates no README when nothing is tracked', async () => {
+		await store.load();
+		expect(vault.exists('Lumin/README.md')).toBe(false);
+	});
+
 	it('follows a renamed source PDF', async () => {
 		await store.create(init('Contracts/NDA.pdf'));
 		vault.move('Contracts/NDA.pdf', 'Archive/NDA 2025.pdf');
 		await store.handleRename('Archive/NDA 2025.pdf', 'Contracts/NDA.pdf');
 		expect(store.stateOf('Contracts/NDA.pdf')).toBe('local');
 		expect(store.stateOf('Archive/NDA 2025.pdf')).toBe('shared');
-		expect((await vault.readFrontmatter('Lumin/NDA.md'))?.[FM.source]).toBe('[[Archive/NDA 2025.pdf]]');
+		expect((await vault.readFrontmatter('Lumin/NDA (Lumin).md'))?.[FM.source]).toBe('[[Archive/NDA 2025.pdf]]');
 	});
 
 	it('follows a renamed tracking note', async () => {
 		await store.create(init('Contracts/NDA.pdf'));
-		vault.move('Lumin/NDA.md', 'Lumin/Done/NDA.md');
-		await store.handleRename('Lumin/Done/NDA.md', 'Lumin/NDA.md');
-		expect(store.forSource('Contracts/NDA.pdf')?.notePath).toBe('Lumin/Done/NDA.md');
-		await store.update('Lumin/Done/NDA.md', { status: 'signing' });
-		expect((await vault.readFrontmatter('Lumin/Done/NDA.md'))?.[FM.status]).toBe('signing');
+		vault.move('Lumin/NDA (Lumin).md', 'Lumin/Done/NDA (Lumin).md');
+		await store.handleRename('Lumin/Done/NDA (Lumin).md', 'Lumin/NDA (Lumin).md');
+		expect(store.forSource('Contracts/NDA.pdf')?.notePath).toBe('Lumin/Done/NDA (Lumin).md');
+		await store.update('Lumin/Done/NDA (Lumin).md', { status: 'signing' });
+		expect((await vault.readFrontmatter('Lumin/Done/NDA (Lumin).md'))?.[FM.status]).toBe('signing');
 	});
 
 	it('marks the source as missing when the PDF is deleted, keeping the record', async () => {
 		await store.create(init('Contracts/NDA.pdf'));
-		await store.handleDelete('Contracts/NDA.pdf');
+		expect(await store.handleDelete('Contracts/NDA.pdf')).toBeNull();
 		const r = store.forSource('Contracts/NDA.pdf');
 		expect(r?.sourceMissing).toBe(true);
-		expect((await vault.readFrontmatter('Lumin/NDA.md'))?.[FM.sourceMissing]).toBe(true);
+		expect((await vault.readFrontmatter('Lumin/NDA (Lumin).md'))?.[FM.sourceMissing]).toBe(true);
 	});
 
 	it('returns the PDF to local when its tracking note is deleted', async () => {
-		await store.create(init('Contracts/NDA.pdf'));
-		await store.handleDelete('Lumin/NDA.md');
+		const r = await store.create(init('Contracts/NDA.pdf'));
+		expect(await store.handleDelete('Lumin/NDA (Lumin).md')).toEqual(r);
 		expect(store.stateOf('Contracts/NDA.pdf')).toBe('local');
 	});
 

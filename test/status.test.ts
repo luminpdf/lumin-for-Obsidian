@@ -48,7 +48,7 @@ describe('refresh', () => {
 		const t = await sentDoc(() => sr(api));
 		const next = await t.svc.refresh(t.record);
 		expect(next.status).toBe(state);
-		const fm = await t.vault.readFrontmatter('Lumin/NDA.md');
+		const fm = await t.vault.readFrontmatter('Lumin/NDA (Lumin).md');
 		expect(fm?.[FM.status]).toBe(state);
 		expect(fm?.[FM.apiStatus]).toBe(api);
 		expect(fm?.[FM.url]).toBe('https://app.luminpdf.com/sign/sr_1');
@@ -102,7 +102,7 @@ describe('download signed copy', () => {
 		expect(done.signedCopyPath).toBe('Lumin/Signed/NDA (signed).pdf');
 		expect(new TextDecoder().decode(await t.vault.readBinary('Lumin/Signed/NDA (signed).pdf'))).toContain('%PDF');
 		expect(await t.vault.readBinary('Contracts/NDA.pdf')).toBe(original);
-		expect((await t.vault.readFrontmatter('Lumin/NDA.md'))?.[FM.signedCopy]).toBe('[[Lumin/Signed/NDA (signed).pdf]]');
+		expect((await t.vault.readFrontmatter('Lumin/NDA (Lumin).md'))?.[FM.signedCopy]).toBe('[[Lumin/Signed/NDA (signed).pdf]]');
 		const again = await t.svc.downloadSigned(done);
 		expect(again.signedCopyPath).toBe('Lumin/Signed/NDA (signed) 2.pdf');
 	});

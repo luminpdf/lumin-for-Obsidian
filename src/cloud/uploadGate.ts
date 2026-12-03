@@ -1,4 +1,4 @@
-import type { CachedWorkspace, UploadLocation } from '../settings';
+import { type CachedWorkspace, type UploadDestination, destinationKey } from '../settings';
 import { FileTooLargeError, GateError } from './errors';
 import { type GateTicket, issueTicket } from './gateTicket';
 import { MAX_UPLOAD_BYTES } from './luminClient';
@@ -25,16 +25,32 @@ export interface UploadPlan {
 	fileName: string;
 	size: number;
 	workspace: CachedWorkspace;
-	location: UploadLocation;
+	/** Default destination for the upload (from settings). */
+	destination: UploadDestination;
+	/** Destinations the user may pick in the confirmation. Empty means only `destination`. */
+	destinationChoices: UploadDestination[];
 	/** True when the file is Local and will first be uploaded to the workspace. */
 	uploadToWorkspace: boolean;
 	recipients: Recipient[];
 	title?: string;
 	expiresAt?: Date;
 	signingOrder?: boolean;
+	/** Ask even when "Confirm before sharing" is off (the user hasn't chosen to upload yet). */
+	alwaysAsk?: boolean;
+	/**
+	 * When this file was last uploaded from this device, if it was (ISO). The
+	 * confirmation warns that uploading again creates another copy (D-29).
+	 */
+	previousUploadAt?: string;
+	/** Where the upload was started, so the confirmation can word itself. */
+	context?: 'export' | 'newVersion';
 }
 
-export type ConfirmFn = (plan: Readonly<UploadPlan>) => Promise<boolean>;
+/**
+ * Shows the confirmation. Resolves false to cancel, true to approve as shown,
+ * or a destination from `plan.destinationChoices` to approve with that destination.
+ */
+export type ConfirmFn = (plan: Readonly<UploadPlan>) => Promise<boolean | UploadDestination>;
 
 export class UploadGate {
 	constructor(
@@ -49,10 +65,24 @@ export class UploadGate {
 		if (plan.kind === 'share' && plan.recipients.length > 0) throw new GateError('Sharing to the workspace has no recipients.');
 		if (plan.kind === 'share' && !plan.uploadToWorkspace) throw new GateError('Nothing to upload.');
 
-		const mustAsk = plan.kind === 'sign' || this.options().confirmShareUploads;
+		let destination = plan.destination;
+		const mustAsk = plan.kind === 'sign' || plan.alwaysAsk === true || this.options().confirmShareUploads;
 		if (mustAsk) {
-			const ok = await this.confirm(Object.freeze({ ...plan, recipients: plan.recipients.map((r) => ({ ...r })) }));
-			if (!ok) return null;
+			const answer = await this.confirm(
+				Object.freeze({
+					...plan,
+					recipients: plan.recipients.map((r) => ({ ...r })),
+					destinationChoices: plan.destinationChoices.map((d) => ({ ...d })),
+				}),
+			);
+			if (answer === false) return null;
+			if (answer !== true) {
+				if (!plan.uploadToWorkspace) throw new GateError('Nothing is uploaded, so there is no destination to choose.');
+				const key = destinationKey(answer);
+				const allowed = [plan.destination, ...plan.destinationChoices].find((d) => destinationKey(d) === key);
+				if (!allowed) throw new GateError('The chosen destination was not offered.');
+				destination = allowed;
+			}
 		}
 		return issueTicket({
 			kind: plan.kind,
@@ -62,6 +92,7 @@ export class UploadGate {
 			workspaceId: plan.workspace.id,
 			recipients: plan.recipients.map((r) => r.email.toLowerCase()),
 			includesWorkspaceUpload: plan.uploadToWorkspace,
+			destination: plan.uploadToWorkspace ? destination : null,
 		});
 	}
 }

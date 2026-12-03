@@ -4,7 +4,7 @@ import type { UploadPlan } from '../src/cloud/uploadGate';
 import { FM } from '../src/shared/frontmatter';
 import { type SignatureForm, type ValidatedForm, defaultForm, validateForm } from '../src/shared/signatureForm';
 import { setup } from './setup';
-import { jsonResponse } from './helpers';
+import { jsonResponse, writeCalls } from './helpers';
 
 const NOW = new Date('2026-11-30T10:00:00');
 
@@ -41,16 +41,26 @@ describe('send for signature from Local', () => {
 		expect(plan.recipients.map((r) => r.email)).toEqual(['signer1@example.com', 'signer2@example.com']);
 	});
 
+	it('logs the upload and the request with a signer count, never an email', async () => {
+		const t = setup();
+		const log: Array<{ kind: string; detail?: string }> = [];
+		t.http.on('POST', '/documents', uploaded).on('POST', '/signature_request/send', sent);
+		await new CloudService({ ...t.deps, log: (e) => log.push(e) }).sendForSignature('Contracts/NDA.pdf', form);
+		expect(log.map((e) => e.kind)).toEqual(['uploaded', 'sent']);
+		expect(log[1]!.detail).toBe('2 signers, in order');
+		expect(JSON.stringify(log)).not.toContain('example.com');
+	});
+
 	it('moves the file to Shared, then sends, and records the request', async () => {
 		const t = setup();
 		t.http.on('POST', '/documents', uploaded).on('POST', '/signature_request/send', sent);
 		const r = await new CloudService(t.deps).sendForSignature('Contracts/NDA.pdf', form);
-		expect(t.http.calls.map((c) => `${c.method} ${new URL(c.url).pathname}`)).toEqual([
+		expect(writeCalls(t.http)).toEqual([
 			'POST /v1/documents',
 			'POST /v1/signature_request/send',
 		]);
 		expect(r?.status).toBe('signing');
-		const fm = await t.vault.readFrontmatter('Lumin/NDA.md');
+		const fm = await t.vault.readFrontmatter('Lumin/NDA (Lumin).md');
 		expect(fm?.[FM.documentId]).toBe('doc_1');
 		expect(fm?.[FM.signatureRequestId]).toBe('sr_1');
 		expect(fm?.[FM.status]).toBe('signing');
@@ -61,7 +71,7 @@ describe('send for signature from Local', () => {
 	it('sends no request when the confirmation is canceled', async () => {
 		const t = setup({ confirm: false });
 		expect(await new CloudService(t.deps).sendForSignature('Contracts/NDA.pdf', form)).toBeNull();
-		expect(t.http.fn).not.toHaveBeenCalled();
+		expect(writeCalls(t.http)).toEqual([]);
 		expect(t.vault.writes).toEqual([]);
 		expect(t.store.stateOf('Contracts/NDA.pdf')).toBe('local');
 	});
@@ -107,7 +117,7 @@ describe('cancel', () => {
 		const r = await svc.sendForSignature('Contracts/NDA.pdf', form);
 		const c = await svc.cancel(r!);
 		expect(c.status).toBe('canceled');
-		expect((await t.vault.readFrontmatter('Lumin/NDA.md'))?.[FM.apiStatus]).toBe('CANCELLED');
+		expect((await t.vault.readFrontmatter('Lumin/NDA (Lumin).md'))?.[FM.apiStatus]).toBe('CANCELLED');
 		await expect(svc.cancel(c)).rejects.toThrow(/Only a request/);
 	});
 });

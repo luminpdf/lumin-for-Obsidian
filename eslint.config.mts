@@ -56,7 +56,7 @@ export default defineConfig(
 	},
 	// Invariant 1: the Local zone (and pure shared helpers) never import cloud or UI code.
 	{
-		files: ['src/local/**/*.ts', 'src/shared/**/*.ts'],
+		files: ['src/local/**/*.ts', 'src/shared/**/*.ts', 'src/export/**/*.ts'],
 		rules: {
 			'no-restricted-imports': [
 				'error',

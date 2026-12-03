@@ -2,14 +2,16 @@
 
 Where the project stands and what comes next. Update this file as work lands. Record decisions in [DECISIONS.md](DECISIONS.md) and user-visible changes in [CHANGELOG.md](../CHANGELOG.md).
 
-_Last updated: 2026-11-30 · branch `feat/lumin-plugin-mvp`_
+_Last updated: 2026-12-03 · branch `feat/lumin-plugin-mvp`_
 
 ## Status at a glance
 
 | Area | State |
 |------|-------|
 | MVP code (Phases 0–5) | ✅ Done |
-| Unit tests | ✅ 106 passing (`npm test`) |
+| Unit tests | ✅ 182 passing (`npm test`) |
+| Signing (send, status, cancel, signed copy) | ⏸ **Switched off** behind `FEATURES.signing` until there is a clearer plan; the API is on a paid quota ([D-28](DECISIONS.md#d-28)) |
+| UX review of the panel | ✅ Five steps built ([UX_PLAN.md](UX_PLAN.md), [D-29](DECISIONS.md#d-29)); manual pass T-9.x not run |
 | Lint (`eslint-plugin-obsidianmd`) | ✅ 0 errors, 0 warnings |
 | CI | ✅ Green on GitHub Actions |
 | Integration test on the real API | ⏳ Written, **not run yet** |
@@ -31,6 +33,20 @@ _Last updated: 2026-11-30 · branch `feat/lumin-plugin-mvp`_
 
 ## Next steps (in order)
 
+### 0. Panel UX fixes — owner: dev
+
+Full detail, files and tests for each step are in [UX_PLAN.md](UX_PLAN.md). Its decisions are settled in [D-29](DECISIONS.md#d-29).
+
+- [x] Commit A: **Local** / **Last uploaded on …** labels, a View button that says what it opens, honest wording for notes without change tracking (steps 1, 2, 4)
+- [x] Commit B: warn before a duplicate upload, always asking first (step 3)
+- [x] Commit C: one verb, **Upload** (step 5)
+
+### 0b. Decide what happens with signing — owner: product
+
+- [ ] Which plan or quota the signature API needs, and whether the plugin should check it before offering the action
+- [ ] Sandbox key for end-to-end tests (Q4)
+- [ ] When decided: flip `FEATURES.signing`, update D-28, and do [UX_PLAN.md → When signing comes back](UX_PLAN.md#6-when-signing-comes-back)
+
 ### 1. Verify against the real API — owner: dev
 
 - [ ] Run `npm run test:integration` with the production test account key. See [TESTING.md → Integration test](TESTING.md#integration-test-real-api).
@@ -41,7 +57,7 @@ _Last updated: 2026-11-30 · branch `feat/lumin-plugin-mvp`_
 ### 2. Manual pass in Obsidian — owner: dev
 
 - [ ] Build (`npm run build`) and copy `main.js`, `manifest.json` and `styles.css` to `<vault>/.obsidian/plugins/lumin/`.
-- [ ] Run TESTING.md T-1.x to T-5.x on desktop. T-4.3/T-4.4 (sign and reject) need real inboxes.
+- [ ] Run TESTING.md T-1.x, T-2.x, T-5.x, T-7.x, T-8.x and T-9.x on desktop. T-3.x and T-4.x (signing) are skipped while signing is off.
 - [ ] Mobile pass (T-5.7). Decide on `isDesktopOnly` ([D-11](DECISIONS.md#d-11)).
 - [ ] Take screenshots for the README and the directory listing.
 
@@ -53,6 +69,7 @@ _Last updated: 2026-11-30 · branch `feat/lumin-plugin-mvp`_
 - [ ] Q4 Sandbox access
 - [ ] Q5 Legal entity for `LICENSE` and the manifest
 - [ ] Q6 Mobile in v0.1 or not
+- [ ] Document endpoints the panel needs (read, replace, delete, list, events): see [UX_PLAN.md §5](UX_PLAN.md#5-ask-the-lumin-api-team)
 
 ### 4. Release v0.1.0 — owner: dev
 
@@ -62,6 +79,8 @@ _Last updated: 2026-11-30 · branch `feat/lumin-plugin-mvp`_
 - [ ] Make the repo public (directory requirement). Submit through the Obsidian Community developer dashboard and review the automated scorecard.
 
 ## Backlog
+
+Signing rows wait for [D-28](DECISIONS.md#d-28) to be lifted.
 
 | Item | Why | Priority | Depends on |
 |------|-----|----------|------------|
@@ -73,9 +92,9 @@ _Last updated: 2026-11-30 · branch `feat/lumin-plugin-mvp`_
 | Send reminder (`POST /signature_request/remind/{id}`) | Common signing need | P2 | — |
 | Extend due date (`PATCH /signature_request/{id}`) | Avoid expiry | P2 | — |
 | Viewers (CC) in the send form | API supports it | P2 | — |
-| Upload to a Space or folder (`location.space_id`, `folder_id`) | Organisation | P2 | List Spaces endpoint |
+| Upload to a folder (`folder_id`). Spaces are done ([D-23](DECISIONS.md#d-23)) | Organisation | P2 | List folders endpoint |
 | Download Certificate of Completion or merged PDF | Audit trail | P2 | — |
-| Markdown → PDF via Lumin (DOCX upload) | Notes as documents | P2 | Product decision |
+| Export to PDF: more styles, Mermaid check, per-page orientation (`/// landscape`), print | Closer to Advanced PDF Export | P3 | — |
 | Streaming or chunked upload for large files | Mobile memory | P3 | API support |
 | Localization | Non-English users | P3 | Obsidian i18n API |
 

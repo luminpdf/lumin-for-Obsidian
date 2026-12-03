@@ -7,7 +7,7 @@ Each entry records a choice that the code alone doesn't explain, especially wher
 - Statuses: **Accepted** (in effect), **Needs owner** (in effect but a human should confirm), **Proposed**, **Superseded by D-xx**.
 - Add new entries at the end with the next ID. Don't renumber. To reverse a decision, add a new entry and mark the old one superseded.
 
-**Next ID: D-21**
+**Next ID: D-30**
 
 ## Index
 
@@ -193,3 +193,94 @@ Each entry records a choice that the code alone doesn't explain, especially wher
 - **Date:** 2026-11-30 · **Status:** Accepted
 - **Decision:** Local-zone modules use a small `VaultPort` interface instead of `App`. `ObsidianVaultPort` implements it with public APIs, and `FakeVault` implements it in memory for tests.
 - **Consequences:** Tracking logic is fully unit-tested without Obsidian. `ObsidianVaultPort` itself is covered only by manual testing.
+
+<a id="d-21"></a>
+## D-21 · Tracking note names carry a "(Lumin)" suffix
+
+- **Date:** 2026-12-03 · **Status:** Accepted
+- **Context:** Tracking notes were named after the PDF (`NDA.pdf` → `NDA.md`). When a user keeps PDFs in the tracking folder, the file explorer hides extensions and shows two entries with the same name, which reads as a duplicate.
+- **Decision:** New tracking notes are named `<stem> (Lumin).md`, with the usual ` 2`, ` 3` suffix on collisions. Existing notes keep their names; records are found through `lumin_source`, not the note name.
+- **Consequences:** The note and the PDF are easy to tell apart in the explorer, search and quick switcher. No migration is needed.
+
+<a id="d-22"></a>
+## D-22 · Tracking folder defaults to `Lumin/Tracking`
+
+- **Date:** 2026-12-03 · **Status:** Accepted
+- **Context:** With the tracking folder at `Lumin/`, users who keep their PDFs in `Lumin/` see tracking notes and `Lumin documents.base` mixed into their own files.
+- **Decision:** The default tracking folder is `Lumin/Tracking`, so the notes and the `.base` file live in a folder of their own. The setting can still point anywhere. Vaults that already saved `Lumin` keep it; there is no automatic migration, since v0.1 isn't released.
+- **Consequences:** `Lumin/` stays free for the user's files. Signed copies still default to `Lumin/Signed`.
+
+<a id="d-23"></a>
+## D-23 · Pick the upload location, including a Space, in the confirmation
+
+- **Date:** 2026-12-03 · **Status:** Accepted
+- **Context:** Users want to choose where each upload goes, including a shared Space. `GET /workspaces/spaces` now exists, and `POST /documents` takes `location[type]=space` with `location[space_id]`.
+- **Decision:** The upload confirmation has a **Save to** dropdown with workspace documents, personal documents and every Space. The setting **Default upload location** only preselects it, and can itself be a Space (`uploadLocation: space` + `defaultSpace {id, name}`). The chosen destination is stored in the gate ticket, and `LuminClient.uploadDocument` reads it from the ticket, so the upload always goes where the user confirmed. Spaces are listed (read-only `GET`) only when a confirmation with an upload is about to be shown, or when the user clicks **Load spaces** in settings, and the list is reused for 5 minutes. If listing fails, the dropdown offers the workspace, personal documents and the saved default Space. A saved Space that is no longer listed falls back to the workspace. With "Confirm before sharing" off, Share uses the default without listing Spaces.
+- **Consequences:** One extra read request before the confirmation. Moving a document between Spaces after upload is still done on the Lumin web app (no API for it).
+
+<a id="d-24"></a>
+## D-24 · Export to PDF with Electron's print engine, as a Local-zone feature
+
+- **Date:** 2026-12-03 · **Status:** Accepted
+- **Context:** Users write contracts as notes and want to turn them into PDFs to share or sign. Obsidian has no public "export to PDF" API, and its built-in command can't be driven or configured by plugins. Advanced PDF Export (GPL-3.0) was used as a feature reference only; no code was copied, because this repo is MIT.
+- **Decision:** Notes are rendered with the public `MarkdownRenderer.render`, wrapped in our own HTML and CSS, and printed with Chromium's `printToPDF` in a hidden `BrowserWindow` from `@electron/remote` (JavaScript off, navigation and pop-ups blocked, temp file removed afterwards). Vault images are inlined; the page has a CSP that blocks all network loads, so web images are left out. Header, footer and page numbers use Chromium's header/footer templates; bookmarks use `generateDocumentOutline`. The live preview renders the same PDF bytes with Obsidian's `loadPdfJs()`. The feature lives in `src/export/` with the Local-zone rules (no cloud or UI imports, no network). The result is saved next to the note with `availablePath`, and a **Share to Lumin?** modal follows (see D-25), which goes through the normal upload gate. Desktop only; hidden on mobile. Last-used options are saved in `data.json`.
+- **Consequences:** Depends on `@electron/remote` being available in Obsidian desktop, like other export plugins. Fidelity is our CSS, not the user's theme. Mermaid and other async renderers get a short settle time and may need a follow-up. Scope for later is tracked in PLAN.md.
+
+<a id="d-25"></a>
+## D-25 · One panel list instead of tabs; no `.base` file; ask to share after export
+
+- **Date:** 2026-12-03 · **Status:** Accepted (panel metadata and "no tabs" superseded by [D-26](#d-26)) · Supersedes the `.base` part of D-21/D-22 and the Shared-tab layout of D-13
+- **Context:** Users found the `.base` file and the split into Local and Shared tabs redundant, and the post-export toast easy to miss.
+- **Decision:** The panel shows one list of every PDF, each marked **Offline** or **Cloud**, with metadata (Cloud: Lumin status, location in Lumin, due date / signed copy / last update; all: folder, size, last edit), filter chips and search. The main button is **Upload** (Offline) or **View** (Cloud); other actions are in a ⋯ menu. The list is built in `src/shared/panelItems.ts`. Tracking notes stay (they are the record), gain `lumin_location`, and no `.base` file is created any more. After Export to PDF, a **Share to Lumin?** modal always appears (`alwaysAsk`, `context: 'export'` on the upload plan), even when "Confirm before sharing" is off, because the user hasn't chosen to upload yet. The file menu item is named **Export to PDF (Advanced)**.
+- **Consequences:** Existing `Lumin documents.base` files are left alone; users can delete them. The tracking notes remain queryable with Bases or Dataview if someone wants a table.
+
+<a id="d-26"></a>
+## D-26 · Files and Activity tabs; a README in the tracking folder; no content sync
+
+- **Date:** 2026-12-03 · **Status:** Accepted · Supersedes the "no tabs" and metadata parts of D-25
+- **Context:** The single list carried too much metadata per row, and users asked what the tracking folder is for and whether edits sync between the vault and Lumin.
+- **Decision:**
+  - The panel has two tabs. **Files** is the D-25 list with one line under each name: the folder (Offline), or the Lumin status with the due date while out for signature (Cloud). **Activity** lists what the plugin did (exported, uploaded with location, sent with a signer count, status changes, canceled, signed copy downloaded), newest first, grouped by day; clicking an entry opens the file.
+  - The Activity log is stored in `data.json` (`activity`, capped at 200 entries, sanitised on load, follows renames). It is per device and never holds signer names or emails (invariant 8), only counts. `CloudService` records cloud events through an optional `log` dependency; `main.ts` records exports.
+  - The tracking folder gets a `README.md` explaining the notes. It is created with the first tracking note, or on load when the folder already has notes; it is never overwritten and has no `lumin_*` properties, so it is never read as a tracking note.
+  - **No content sync.** An upload is a one-time copy. Lumin's API has no endpoint to download or replace a document's content, so edits in Lumin don't reach the vault and later vault edits don't reach Lumin. The only thing that comes back is the signed copy, saved as a new file.
+- **Consequences:** Activity isn't shared across devices (tracking notes still are). Edits after upload are flagged and can be re-uploaded as a new document ([D-27](#d-27)).
+
+<a id="d-27"></a>
+## D-27 · "Edited since upload" and Upload new version
+
+- **Date:** 2026-12-03 · **Status:** Accepted
+- **Context:** With no content sync (D-26), a PDF edited in the vault after upload silently differs from the copy in Lumin.
+- **Decision:**
+  - When a PDF is uploaded or sent for signature, the tracking note records the local file's size, modification time and SHA-256 (`lumin_uploaded_size`, `lumin_uploaded_modified`, `lumin_uploaded_sha256`).
+  - The panel flags a Cloud PDF as **Edited since upload** when its size differs or its modification time is more than 2 s later (`src/shared/changes.ts`). This is cheap enough for every row; no file is read to draw the panel.
+  - **Upload new version** (an icon on flagged rows, and in the ⋯ menu) first compares the SHA-256. If it matches, nothing is sent and the snapshot is refreshed (this clears false alarms such as sync touching the file). Otherwise it always shows the upload confirmation (`context: 'newVersion'`), preselecting where the previous version was saved, uploads a **new** Lumin document, and points the same tracking note at it (status back to Shared; the old request, due date and signed-copy link are cleared from the note).
+  - Not offered while out for signature: the request is for the earlier file, so the user cancels first.
+- **Consequences:** The previous document stays in Lumin (the API can't delete or replace it); the confirmation says so. Notes created before this change have no snapshot and are never flagged until they are uploaded or sent again.
+
+<a id="d-28"></a>
+## D-28 · Signing is switched off until there is a clearer plan
+
+- **Date:** 2026-12-03 · **Status:** Accepted · Pauses D-05, D-08 and the signing parts of D-13, D-26 and D-27 (they stay valid for when signing returns)
+- **Context:** Lumin's signature API is on a paid quota. The test workspace is allowed 0 requests per hour, so sending can't be verified end to end, and shipping a main action that fails for most users is worse than not showing it.
+- **Decision:**
+  - One switch, `FEATURES.signing` in `src/shared/features.ts`, is `false`. The code, the tests and the docs for signing stay in the repo.
+  - While it is off, `main.ts` registers no signing command (send, cancel, refresh status, download signed copy), adds no **Send for signature** file-menu item, gives the panel no signing actions, and the settings tab hides **Status check interval** and **Signed copies folder**.
+  - `CloudService` is the backstop: `sendForSignature`, `cancel`, `refresh` and `downloadSigned` throw `SigningDisabledError` before reading a file, asking for confirmation or making a request; `pendingRecords` returns nothing, so the poller never calls the API. No `/signature_request` endpoint is reached.
+  - Unit tests turn the switch on through `CloudDeps.signingEnabled` so the code stays covered; `test/features.test.ts` pins the shipped behaviour. The integration test's signature cases run only with `LUMIN_TEST_SIGNING=1`.
+- **Consequences:** The plugin is, for now, Export to PDF plus upload to Lumin. Tracking notes written while signing was on keep their properties and last known status, which is no longer refreshed; **View** still opens the request in Lumin, where it can be checked or canceled. Invariants 2 and 5 are unchanged and apply again as soon as the switch is on. Turning it on is a product decision: update this entry, `test/features.test.ts`, the README and the CHANGELOG together. Signing-related UX work is parked in [UX_PLAN.md](UX_PLAN.md#6-when-signing-comes-back).
+
+<a id="d-29"></a>
+## D-29 · Panel wording and the scope of the UX fixes
+
+- **Date:** 2026-12-03 · **Status:** Accepted and built (steps in [UX_PLAN.md](UX_PLAN.md)) · Supersedes the Offline / Cloud wording of D-25 and D-26
+- **Context:** A UX review found that "Cloud" reads as "synced" although an upload is a one-time copy, that one PDF can end up with several copies in Lumin, and that **View** doesn't say which copy it opens. The plugin can't read a document's state from Lumin, so it can only report what it did itself.
+- **Decision:**
+  - A PDF is labelled **Local** or **Last uploaded on &lt;date&gt;** (plain **Uploaded** when the date wasn't recorded). The date is stored in the tracking note as `lumin_uploaded_at`. Filter chips are All / Local / Uploaded.
+  - Uploading a file that this device uploaded before always asks first and says so, even when "Confirm before sharing" is off, because a duplicate in Lumin can't be removed from the plugin.
+  - Links to earlier uploads of the same PDF are not kept. The note points at the latest upload only; the Activity tab shows when earlier ones happened.
+  - Signed copies listed as files to upload are left as they are while signing is off (D-28) and handled when it returns.
+  - The label moves from a pill next to the name to the start of the line under it, so long names keep the full width. Dates follow the system locale ("Dec 2" or "2 Dec").
+  - The user-visible verb is **Upload** everywhere. The command is **Upload PDF** (the directory lint forbids the plugin name in command names); its ID stays `share-to-workspace`.
+- **Consequences:** "Last" tells the user there may be earlier copies without the panel tracking them. Notes written before the date was recorded show **Uploaded** until the file is uploaded again or the date is backfilled from the Activity log. The duplicate warning relies on the per-device Activity log, so it is best effort.
+

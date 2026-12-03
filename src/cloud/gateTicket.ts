@@ -1,3 +1,4 @@
+import { type UploadDestination, destinationKey } from '../settings';
 import { GateError } from './errors';
 
 /**
@@ -18,6 +19,8 @@ export interface ApprovedUpload {
 	recipients: readonly string[];
 	/** Whether a POST /documents upload is part of the approval. */
 	includesWorkspaceUpload: boolean;
+	/** Where the upload goes, as shown in the confirmation. Null when nothing is uploaded. */
+	destination: UploadDestination | null;
 }
 
 class Ticket {
@@ -32,7 +35,10 @@ type Use = 'upload' | 'sign';
 const remaining = new WeakMap<Ticket, Record<Use, number>>();
 
 export function issueTicket(approved: ApprovedUpload): GateTicket {
-	const t = new Ticket(Object.freeze({ ...approved, recipients: Object.freeze([...approved.recipients]) }));
+	const destination = approved.destination
+		? Object.freeze({ type: approved.destination.type, space: approved.destination.space ? Object.freeze({ ...approved.destination.space }) : undefined })
+		: null;
+	const t = new Ticket(Object.freeze({ ...approved, destination, recipients: Object.freeze([...approved.recipients]) }));
 	Object.freeze(t);
 	remaining.set(t, {
 		upload: approved.includesWorkspaceUpload ? 1 : 0,
@@ -64,4 +70,15 @@ export function consumeTicket(ticket: GateTicket, use: Use, actual: ActualUpload
 		}
 	}
 	left[use] -= 1;
+}
+
+/** The destination the user confirmed for the upload covered by `ticket`. */
+export function approvedDestination(ticket: GateTicket): UploadDestination {
+	const d = ticket.approved.destination;
+	if (!d || (d.type === 'space' && !d.space)) throw new GateError('Confirmation does not name where to save the upload.');
+	return d;
+}
+
+export function sameDestination(a: UploadDestination, b: UploadDestination): boolean {
+	return destinationKey(a) === destinationKey(b);
 }

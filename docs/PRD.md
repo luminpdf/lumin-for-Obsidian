@@ -100,18 +100,25 @@ Priority: **P0** = MVP must have (done), **P1** = should have next, **P2** = lat
 | FR-L3 | Follow renames and moves of tracked PDFs, tracking notes and signed copies | P0 | Done |
 | FR-L4 | When a tracked PDF is deleted, keep the record and mark the source missing | P0 | Done |
 | FR-L5 | Deleting a tracking note returns the PDF to Local (nothing is deleted in Lumin) | P0 | Done |
+| FR-L6 | A `README.md` in the tracking folder explains what the notes are for ([D-26](DECISIONS.md#d-26)) | P1 | Done |
+| FR-L8 | Flag uploaded PDFs edited after upload and offer **Upload new version** (a new Lumin document; no content sync) ([D-27](DECISIONS.md#d-27)) | P1 | Done |
+| FR-L7 | Activity tab: a per-device log of exports, uploads, requests, status changes, cancellations and downloads, without signer details ([D-26](DECISIONS.md#d-26)) | P1 | Done |
 
-### 6.3 Share to workspace
+### 6.3 Upload (internally "share to workspace")
 
 | ID | Requirement | Priority | Status |
 |----|-------------|----------|--------|
-| FR-S1 | "Share to workspace" from a command, the file context menu and the panel | P0 | Done |
+| FR-S1 | **Upload** from a command (**Upload PDF**), the file context menu (**Upload to Lumin**) and the panel | P0 | Done |
+| FR-S6 | Label each PDF **Local** or **Last uploaded on {date}**, with tooltips that say the Lumin copy is separate and which copy **View** opens ([D-29](DECISIONS.md#d-29)) | P1 | Done |
+| FR-S7 | Uploading a file that this device uploaded before always asks and warns that it makes another copy; deleting a tracking note says the Lumin copy stays ([D-29](DECISIONS.md#d-29)) | P1 | Done |
 | FR-S2 | Confirmation shows file name, size and destination workspace (setting can turn it off for sharing only) | P0 | Done |
-| FR-S3 | Choose the upload location: workspace documents or personal documents | P0 | Done |
+| FR-S3 | Choose the upload location in the confirmation: workspace documents, personal documents or a Space. Settings hold the default | P0 | Done |
 | FR-S4 | On success, create a tracking note with state `shared` and a link to open the document on the web | P0 | Done |
-| FR-S5 | Upload into a specific Space or folder | P2 | Not started |
+| FR-S5 | Upload into a specific Space (done) or folder (not started) | P2 | Partly done |
 
 ### 6.4 Send for signature
+
+> **Switched off ([D-28](DECISIONS.md#d-28)).** Signing is built and tested but hidden in this version (`FEATURES.signing` in `src/shared/features.ts` is `false`). What follows describes it as it works when the switch is on.
 
 | ID | Requirement | Priority | Status |
 |----|-------------|----------|--------|
@@ -128,14 +135,30 @@ Priority: **P0** = MVP must have (done), **P1** = should have next, **P2** = lat
 
 ### 6.5 Status and signed copies
 
+> **Switched off ([D-28](DECISIONS.md#d-28)).** Signing is built and tested but hidden in this version (`FEATURES.signing` in `src/shared/features.ts` is `false`). What follows describes it as it works when the switch is on.
+
 | ID | Requirement | Priority | Status |
 |----|-------------|----------|--------|
 | FR-T1 | "Refresh status" for one document or for all pending requests | P0 | Done |
 | FR-T2 | Automatic polling only while the panel is open, connected, and something is pending | P0 | Done |
 | FR-T3 | Polling stops on an auth error with a single notice, and resumes after reconnecting | P0 | Done |
 | FR-T4 | Download the signed copy as a **new file** in a configurable folder. Never overwrite. | P0 | Done |
-| FR-T5 | Generate a `.base` file listing tracking notes grouped by status | P0 | Done |
+| FR-T5 | ~~Generate a `.base` file listing tracking notes~~ Dropped: the panel's single list replaces it ([D-25](DECISIONS.md#d-25)) | — | Dropped |
 | FR-T6 | Download the Certificate of Completion or a merged PDF | P2 | Not started |
+
+### 6.6 Export to PDF
+
+Local zone, desktop only. Nothing is sent; the result is a new Local PDF ([D-24](DECISIONS.md#d-24)).
+
+| ID | Requirement | Priority | Status |
+|----|-------------|----------|--------|
+| FR-E1 | Export the active note (command, or right-click a note → **Export to PDF (Advanced)**) to a new PDF next to it. Never overwrite | P1 | Done |
+| FR-E2 | Live preview of the real pages, updated as options change | P1 | Done |
+| FR-E3 | Paper size, orientation, margins, style, font size, title from file name, hide properties | P1 | Done |
+| FR-E4 | Page breaks with `///` and optionally before every H1 | P1 | Done |
+| FR-E5 | Header, footer and page numbers (`{{current}}`, `{{total}}`, `{{title}}`), PDF bookmarks | P1 | Done |
+| FR-E6 | After export, an **Upload to Lumin?** modal (always shown, with **Save to**; offers to connect first) | P1 | Done |
+| FR-E7 | More styles, Mermaid, code themes, backgrounds, per-page orientation, printing | P3 | Not started |
 
 ## 7. Non-functional requirements
 
@@ -159,7 +182,7 @@ These come from the product brief and must not change without a product decision
 | Platform | Desktop and mobile (`isDesktopOnly: false`), using only cross-platform APIs. Needs a manual mobile pass ([D-11](DECISIONS.md#d-11)). |
 | Compatibility | Obsidian 1.11.4+ (SecretStorage). Declarative settings on 1.13+, imperative fallback before that. |
 | Directory | `eslint-plugin-obsidianmd` reports 0 errors and 0 warnings. README disclosures. MIT license. |
-| Data portability | Tracking notes are plain Markdown and can be read with Bases without the plugin |
+| Data portability | Tracking notes are plain Markdown with `lumin_*` properties, readable without the plugin |
 
 ## 8. Disclosures (README)
 

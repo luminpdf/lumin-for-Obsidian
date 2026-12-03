@@ -1,7 +1,7 @@
 import { type RequestUrlParam, type RequestUrlResponse, requestUrl } from 'obsidian';
-import type { ApiEnvironment, UploadLocation } from '../settings';
+import type { ApiEnvironment, CachedSpace } from '../settings';
 import { FileTooLargeError, LuminApiError, NetworkError, NotConnectedError } from './errors';
-import { type GateTicket, consumeTicket } from './gateTicket';
+import { type GateTicket, approvedDestination, consumeTicket } from './gateTicket';
 import { type FilePart, buildMultipart, flattenFields } from './multipart';
 
 /**
@@ -37,6 +37,9 @@ export interface WorkspaceInfo {
 	name: string;
 	user_role?: string;
 }
+
+/** Spaces are fetched 50 at a time; stop after this many pages. */
+const MAX_SPACE_PAGES = 20;
 
 export interface DocumentSummary {
 	id: string;
@@ -123,18 +126,38 @@ export class LuminClient {
 		return this.getWorkspaceInfo(apiKey);
 	}
 
+	/** Lists the Spaces in the workspace (`GET /workspaces/spaces`), following pages. */
+	async listSpaces(): Promise<CachedSpace[]> {
+		const out: CachedSpace[] = [];
+		for (let page = 1; page <= MAX_SPACE_PAGES; page++) {
+			const res = await this.call('GET', '/workspaces/spaces', { query: { page: String(page), limit: '50' } });
+			const j = parseJson(res) as { data?: Array<{ space_id?: unknown; name?: unknown }>; total_count?: unknown };
+			const data = Array.isArray(j.data) ? j.data : [];
+			for (const sp of data) {
+				if (typeof sp.space_id === 'string' && sp.space_id !== '') {
+					out.push({ id: sp.space_id, name: typeof sp.name === 'string' && sp.name !== '' ? sp.name : 'Untitled space' });
+				}
+			}
+			const total = typeof j.total_count === 'number' ? j.total_count : out.length;
+			if (data.length < 50 || out.length >= total) break;
+		}
+		return out;
+	}
+
 	// ---- uploads (gated) -----------------------------------------------------
 
 	async uploadDocument(
 		ticket: GateTicket,
-		input: { fileName: string; bytes: ArrayBuffer; location: UploadLocation },
+		input: { fileName: string; bytes: ArrayBuffer },
 	): Promise<DocumentSummary> {
 		assertSize(input.bytes.byteLength);
 		consumeTicket(ticket, 'upload', { fileName: input.fileName, size: input.bytes.byteLength });
+		// The destination comes from the ticket, so it is always the one the user confirmed.
+		const dest = approvedDestination(ticket);
 		const fields = flattenFields({
 			method: 'file-upload',
 			document_name: input.fileName,
-			location: { type: input.location },
+			location: { type: dest.type, space_id: dest.type === 'space' ? dest.space?.id : undefined },
 		});
 		const file: FilePart = {
 			name: 'document_data[file]',

@@ -4,6 +4,10 @@
  * Skipped unless LUMIN_API_KEY is set (in the environment or in a gitignored
  * `.env.local` at the repo root). LUMIN_ENV=sandbox|production (default production).
  *
+ * The signature tests also need LUMIN_TEST_SIGNING=1. Lumin's signature API is
+ * on a paid quota and the feature is switched off in the plugin (D-28), so they
+ * don't run by default.
+ *
  * What it does in the key's workspace:
  *   - uploads small generated PDFs (named "Lumin Obsidian integration test ...")
  *   - creates signature requests to @example.com addresses only (undeliverable)
@@ -40,6 +44,7 @@ function loadEnv(): Record<string, string> {
 const env = loadEnv();
 const KEY = env.LUMIN_API_KEY ?? '';
 const ENVIRONMENT = env.LUMIN_ENV === 'sandbox' ? 'sandbox' : 'production';
+const SIGNING = env.LUMIN_TEST_SIGNING === '1';
 
 /** Real HTTP with the same shape as Obsidian's requestUrl (throw: false). */
 async function realHttp(req: RequestUrlParam): Promise<RequestUrlResponse> {
@@ -85,14 +90,31 @@ function makePdf(label: string): ArrayBuffer {
 	return new TextEncoder().encode(pdf).buffer as ArrayBuffer;
 }
 
-const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
+
+/** Logs method, path and status of every error response (never headers or bodies with PII). */
+async function loggingHttp(req: RequestUrlParam): Promise<RequestUrlResponse> {
+	const res = await realHttp(req);
+	if (res.status >= 400) {
+		const path = new URL(req.url).pathname;
+		let code = '';
+		try {
+			const j = JSON.parse(res.text) as { error_code?: string; error_message?: string };
+			code = `${j.error_code ?? ''} ${j.error_message ?? ''}`.trim();
+		} catch {
+			code = '(non-JSON body)';
+		}
+		console.info(`HTTP ${req.method ?? 'GET'} ${path} -> ${res.status} ${code}`);
+	}
+	return res;
+}
 const stamp = new Date().toISOString().replace(/[:.]/g, '-');
 
 describe.skipIf(!KEY)(`Lumin API integration (${ENVIRONMENT})`, { timeout: 120_000 }, () => {
 	const vault = new FakeVault();
 	const creds = new MemoryCredentials(null);
 	const settings: LuminSettings = { ...DEFAULT_SETTINGS, environment: ENVIRONMENT };
-	const client = new LuminClient({ apiKey: () => creds.getApiKey(), environment: () => ENVIRONMENT, http: realHttp });
+	const client = new LuminClient({ apiKey: () => creds.getApiKey(), environment: () => ENVIRONMENT, http: loggingHttp, sleep });
 	const store = new TrackingStore(vault, () => 'Lumin');
 	const confirmations: string[] = [];
 	const svc = new CloudService({
@@ -106,6 +128,7 @@ describe.skipIf(!KEY)(`Lumin API integration (${ENVIRONMENT})`, { timeout: 120_0
 		vault,
 		settings: () => settings,
 		saveSettings: async () => {},
+		signingEnabled: () => SIGNING,
 	});
 	const toCancel: TrackingRecord[] = [];
 
@@ -165,7 +188,7 @@ describe.skipIf(!KEY)(`Lumin API integration (${ENVIRONMENT})`, { timeout: 120_0
 		console.info('document id:', r?.documentId, 'url host:', new URL(r!.url!).host);
 	});
 
-	it('sends a Shared document for signature in order (signers[i][group])', async () => {
+	it.skipIf(!SIGNING)('sends a Shared document for signature in order (signers[i][group])', async () => {
 		const r = await svc.sendForSignature(
 			sharedPath,
 			form(
@@ -194,14 +217,14 @@ describe.skipIf(!KEY)(`Lumin API integration (${ENVIRONMENT})`, { timeout: 120_0
 		expect(raw.signers?.map((s) => Number(s.group))).toEqual([1, 2]);
 	});
 
-	it('downloads the agreement file of a pending request (download path works)', async () => {
+	it.skipIf(!SIGNING)('downloads the agreement file of a pending request (download path works)', async () => {
 		const r = store.forSource(sharedPath)!;
 		const buf = await client.downloadSignedFile(r.signatureRequestId!);
 		expect(new TextDecoder().decode(buf.slice(0, 4))).toBe('%PDF');
 		console.info('agreement bytes:', buf.byteLength);
 	});
 
-	it('cancels the request', async () => {
+	it.skipIf(!SIGNING)('cancels the request', async () => {
 		const r = store.forSource(sharedPath)!;
 		const c = await svc.cancel(r);
 		expect(c.status).toBe('canceled');
@@ -210,7 +233,7 @@ describe.skipIf(!KEY)(`Lumin API integration (${ENVIRONMENT})`, { timeout: 120_0
 		expect(again.status).toBe('canceled');
 	});
 
-	it('sends a Local document: upload then send, one confirmation', async () => {
+	it.skipIf(!SIGNING)('sends a Local document: upload then send, one confirmation', async () => {
 		addPdf(localPath);
 		const before = confirmations.length;
 		const r = await svc.sendForSignature(

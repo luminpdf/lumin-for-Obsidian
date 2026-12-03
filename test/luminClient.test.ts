@@ -4,12 +4,28 @@ import { GateError, LuminApiError, NetworkError, NotConnectedError, describeErro
 import { issueTicket } from '../src/cloud/gateTicket';
 import { BASE_URLS } from '../src/cloud/luminClient';
 import { buildMultipart, flattenFields } from '../src/cloud/multipart';
+import type { UploadDestination } from '../src/settings';
 import { MemoryCredentials, MockHttp, bodyText, jsonResponse, makeClient, pdfResponse } from './helpers';
 
 const pdf = (n = 10): ArrayBuffer => new Uint8Array(n).fill(1).buffer as ArrayBuffer;
 
-const ticketFor = (kind: 'share' | 'sign', size: number, recipients: string[] = [], includesWorkspaceUpload = kind === 'share') =>
-	issueTicket({ kind, filePath: 'a/NDA.pdf', fileName: 'NDA.pdf', size, workspaceId: 'ws_1', recipients, includesWorkspaceUpload });
+const ticketFor = (
+	kind: 'share' | 'sign',
+	size: number,
+	recipients: string[] = [],
+	includesWorkspaceUpload = kind === 'share',
+	destination: UploadDestination = { type: 'workspace' },
+) =>
+	issueTicket({
+		kind,
+		filePath: 'a/NDA.pdf',
+		fileName: 'NDA.pdf',
+		size,
+		workspaceId: 'ws_1',
+		recipients,
+		includesWorkspaceUpload,
+		destination: includesWorkspaceUpload ? destination : null,
+	});
 
 describe('LuminClient transport', () => {
 	it('sends the key in X-API-Key to the configured base URL', async () => {
@@ -82,7 +98,7 @@ describe('LuminClient uploads require a gate ticket', () => {
 	it('rejects a forged ticket without sending anything', async () => {
 		const http = new MockHttp();
 		const forged = { approved: { kind: 'share', fileName: 'NDA.pdf', size: 10 } } as never;
-		await expect(makeClient(http).uploadDocument(forged, { fileName: 'NDA.pdf', bytes: pdf(), location: 'workspace' })).rejects.toBeInstanceOf(GateError);
+		await expect(makeClient(http).uploadDocument(forged, { fileName: 'NDA.pdf', bytes: pdf() })).rejects.toBeInstanceOf(GateError);
 		expect(http.fn).not.toHaveBeenCalled();
 	});
 
@@ -90,23 +106,23 @@ describe('LuminClient uploads require a gate ticket', () => {
 		const http = new MockHttp().on('POST', '/documents', jsonResponse(201, { id: 'doc_1', name: 'NDA.pdf', preview_url: 'https://app.luminpdf.com/viewer/doc_1', size: 10 }));
 		const client = makeClient(http);
 		const t = ticketFor('share', 10);
-		const doc = await client.uploadDocument(t, { fileName: 'NDA.pdf', bytes: pdf(), location: 'workspace' });
+		const doc = await client.uploadDocument(t, { fileName: 'NDA.pdf', bytes: pdf() });
 		expect(doc.id).toBe('doc_1');
-		await expect(client.uploadDocument(t, { fileName: 'NDA.pdf', bytes: pdf(), location: 'workspace' })).rejects.toBeInstanceOf(GateError);
+		await expect(client.uploadDocument(t, { fileName: 'NDA.pdf', bytes: pdf() })).rejects.toBeInstanceOf(GateError);
 		expect(http.calls).toHaveLength(1);
 	});
 
 	it('rejects a ticket issued for a different file', async () => {
 		const http = new MockHttp();
 		await expect(
-			makeClient(http).uploadDocument(ticketFor('share', 99), { fileName: 'NDA.pdf', bytes: pdf(10), location: 'workspace' }),
+			makeClient(http).uploadDocument(ticketFor('share', 99), { fileName: 'NDA.pdf', bytes: pdf(10) }),
 		).rejects.toBeInstanceOf(GateError);
 		expect(http.fn).not.toHaveBeenCalled();
 	});
 
 	it('posts multipart with bracket-notation fields to /documents', async () => {
 		const http = new MockHttp().on('POST', '/documents', jsonResponse(201, { id: 'doc_1', preview_url: 'https://x', size: 10, name: 'NDA.pdf' }));
-		await makeClient(http).uploadDocument(ticketFor('share', 10), { fileName: 'NDA.pdf', bytes: pdf(), location: 'personal' });
+		await makeClient(http).uploadDocument(ticketFor('share', 10, [], true, { type: 'personal' }), { fileName: 'NDA.pdf', bytes: pdf() });
 		const req = http.calls[0]!;
 		expect(req.contentType).toMatch(/^multipart\/form-data; boundary=/);
 		const body = bodyText(req);

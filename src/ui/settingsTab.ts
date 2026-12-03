@@ -2,16 +2,30 @@ import { type App, Notice, PluginSettingTab, Setting, type SettingDefinitionItem
 import { describeError } from '../cloud/errors';
 import { BASE_URLS } from '../cloud/luminClient';
 import type LuminPlugin from '../main';
-import { DEFAULT_SETTINGS, type LuminSettings, MIN_POLL_MINUTES } from '../settings';
+import { FEATURES } from '../shared/features';
+import {
+	DEFAULT_SETTINGS,
+	type LuminSettings,
+	MIN_POLL_MINUTES,
+	type UploadDestination,
+	defaultDestination,
+	destinationKey,
+	destinationLabel,
+} from '../settings';
 
 type Key = 'environment' | 'uploadLocation' | 'confirmShareUploads' | 'pollMinutes' | 'trackingFolder' | 'signedFolder';
 
 const TEXT = {
 	server: { name: 'Server', desc: 'Use the sandbox only with a sandbox API key, for testing.' },
-	location: { name: 'Save uploads to', desc: 'Where shared documents are placed in Lumin.' },
+	location: {
+		name: 'Default upload location',
+		desc: 'Preselected when you upload. You can pick another place, including a Space, in the upload confirmation.',
+	},
 	confirm: {
-		name: 'Confirm before sharing',
-		desc: 'Ask before uploading a file with "Share to workspace". Sending for signature always asks, because it emails other people.',
+		name: 'Confirm before uploading',
+		desc: FEATURES.signing
+			? 'Ask before uploading a file. Sending for signature always asks, because it emails other people.'
+			: 'Ask before uploading a file. Exports, new versions and files uploaded before always ask.',
 	},
 	poll: {
 		name: 'Status check interval',
@@ -19,7 +33,7 @@ const TEXT = {
 	},
 	tracking: {
 		name: 'Tracking folder',
-		desc: 'A tracking note for each document in your Lumin workspace is kept here, with a Bases file listing them.',
+		desc: 'A tracking note for each PDF you upload to Lumin is kept here, with a README that explains them.',
 	},
 	signed: { name: 'Signed copies folder', desc: 'Signed copies are saved here as new files. Originals are never overwritten.' },
 };
@@ -27,10 +41,6 @@ const TEXT = {
 const SERVER_OPTIONS: Record<string, string> = {
 	production: `Production (${new URL(BASE_URLS.production).host})`,
 	sandbox: `Sandbox (${new URL(BASE_URLS.sandbox).host})`,
-};
-const LOCATION_OPTIONS: Record<string, string> = {
-	workspace: 'Workspace documents',
-	personal: 'My personal documents',
 };
 
 function asText(v: unknown): string {
@@ -63,9 +73,12 @@ export class LuminSettingTab extends PluginSettingTab {
 				type: 'group',
 				heading: 'Uploads',
 				items: [
-					{ ...TEXT.location, control: { type: 'dropdown', key: 'uploadLocation', options: LOCATION_OPTIONS } },
+					{ ...TEXT.location, aliases: ['space', 'save uploads to'], render: (setting) => this.renderLocation(setting) },
 					{ ...TEXT.confirm, control: { type: 'toggle', key: 'confirmShareUploads' } },
-					{ ...TEXT.poll, control: { type: 'number', key: 'pollMinutes', min: MIN_POLL_MINUTES, step: 1 } },
+					// Status checks and signed copies belong to signing, which is off (D-28).
+					...(FEATURES.signing
+						? [{ ...TEXT.poll, control: { type: 'number' as const, key: 'pollMinutes', min: MIN_POLL_MINUTES, step: 1 } }]
+						: []),
 				],
 			},
 			{
@@ -73,7 +86,9 @@ export class LuminSettingTab extends PluginSettingTab {
 				heading: 'Files',
 				items: [
 					{ ...TEXT.tracking, control: { type: 'folder', key: 'trackingFolder', placeholder: DEFAULT_SETTINGS.trackingFolder } },
-					{ ...TEXT.signed, control: { type: 'folder', key: 'signedFolder', placeholder: DEFAULT_SETTINGS.signedFolder } },
+					...(FEATURES.signing
+						? [{ ...TEXT.signed, control: { type: 'folder' as const, key: 'signedFolder', placeholder: DEFAULT_SETTINGS.signedFolder } }]
+						: []),
 				],
 			},
 		];
@@ -95,9 +110,16 @@ export class LuminSettingTab extends PluginSettingTab {
 				s.environment = value === 'sandbox' ? 'sandbox' : 'production';
 				s.workspace = null; // the cached workspace belongs to the other server
 				break;
-			case 'uploadLocation':
-				s.uploadLocation = value === 'personal' ? 'personal' : 'workspace';
+			case 'uploadLocation': {
+				const picked = this.locationChoices().find((d) => destinationKey(d) === value);
+				if (picked?.type === 'space' && picked.space) {
+					s.uploadLocation = 'space';
+					s.defaultSpace = { ...picked.space };
+				} else {
+					s.uploadLocation = picked?.type === 'personal' ? 'personal' : 'workspace';
+				}
 				break;
+			}
 			case 'confirmShareUploads':
 				s.confirmShareUploads = value === true;
 				break;
@@ -123,6 +145,50 @@ export class LuminSettingTab extends PluginSettingTab {
 		if (key === 'pollMinutes' || key === 'environment') this.plugin.restartPolling();
 	}
 
+	/** Workspace, personal documents, the saved default Space and any Spaces loaded this session. */
+	private locationChoices(): UploadDestination[] {
+		const s = this.plugin.settings;
+		const out: UploadDestination[] = [{ type: 'workspace' }, { type: 'personal' }];
+		const spaces = this.plugin.cloud.knownSpaces();
+		if (s.defaultSpace && !spaces.some((sp) => sp.id === s.defaultSpace?.id)) spaces.unshift(s.defaultSpace);
+		for (const sp of spaces) out.push({ type: 'space', space: sp });
+		return out;
+	}
+
+	/**
+	 * The default location row. Spaces are loaded only when the user clicks
+	 * "Load spaces" (or when an upload confirmation fetched them earlier).
+	 */
+	private renderLocation(setting: Setting): void {
+		const draw = (): void => {
+			setting.controlEl.empty();
+			const current = destinationKey(defaultDestination(this.plugin.settings));
+			setting.addDropdown((d) => {
+				for (const c of this.locationChoices()) d.addOption(destinationKey(c), destinationLabel(c));
+				d.setValue(current).onChange(async (v) => {
+					await this.apply('uploadLocation', v);
+				});
+			});
+			if (!this.plugin.cloud.isConnected()) return;
+			setting.addExtraButton((b) =>
+				b
+					.setIcon('refresh-cw')
+					.setTooltip('Load spaces')
+					.onClick(async () => {
+						try {
+							const spaces = await this.plugin.cloud.listSpaces(true);
+							new Notice(spaces.length === 0 ? 'No Spaces in this workspace.' : `Found ${spaces.length} Space${spaces.length === 1 ? '' : 's'}.`);
+						} catch (e) {
+							new Notice(describeError(e));
+						} finally {
+							draw();
+						}
+					}),
+			);
+		};
+		draw();
+	}
+
 	/** The connection row redraws itself, so it works in both rendering modes. */
 	private renderConnection(setting: Setting): void {
 		const draw = (): void => {
@@ -132,7 +198,7 @@ export class LuminSettingTab extends PluginSettingTab {
 			setting.setDesc(
 				connected
 					? `Connected${ws ? ` to ${ws.name}` : ''}. The API key is kept in Obsidian secret storage on this device.`
-					: 'Not connected. Nothing is sent to Lumin until you connect and choose to share or send a file.',
+					: 'Not connected. Nothing is sent to Lumin until you connect and choose to upload a file.',
 			);
 			if (!connected) {
 				setting.addButton((b) =>
@@ -183,31 +249,32 @@ export class LuminSettingTab extends PluginSettingTab {
 			.addDropdown((d) => d.addOptions(SERVER_OPTIONS).setValue(s.environment).onChange((v) => this.apply('environment', v)));
 
 		new Setting(containerEl).setName('Uploads').setHeading();
-		new Setting(containerEl)
-			.setName(TEXT.location.name)
-			.setDesc(TEXT.location.desc)
-			.addDropdown((d) => d.addOptions(LOCATION_OPTIONS).setValue(s.uploadLocation).onChange((v) => this.apply('uploadLocation', v)));
+		this.renderLocation(new Setting(containerEl).setName(TEXT.location.name).setDesc(TEXT.location.desc));
 		new Setting(containerEl)
 			.setName(TEXT.confirm.name)
 			.setDesc(TEXT.confirm.desc)
 			.addToggle((t) => t.setValue(s.confirmShareUploads).onChange((v) => this.apply('confirmShareUploads', v)));
-		new Setting(containerEl)
-			.setName(TEXT.poll.name)
-			.setDesc(TEXT.poll.desc)
-			.addText((t) => {
-				t.inputEl.type = 'number';
-				t.inputEl.min = String(MIN_POLL_MINUTES);
-				t.setValue(String(s.pollMinutes)).onChange((v) => this.apply('pollMinutes', v));
-			});
+		if (FEATURES.signing) {
+			new Setting(containerEl)
+				.setName(TEXT.poll.name)
+				.setDesc(TEXT.poll.desc)
+				.addText((t) => {
+					t.inputEl.type = 'number';
+					t.inputEl.min = String(MIN_POLL_MINUTES);
+					t.setValue(String(s.pollMinutes)).onChange((v) => this.apply('pollMinutes', v));
+				});
+		}
 
 		new Setting(containerEl).setName('Files').setHeading();
 		new Setting(containerEl)
 			.setName(TEXT.tracking.name)
 			.setDesc(TEXT.tracking.desc)
 			.addText((t) => t.setValue(s.trackingFolder).onChange((v) => this.apply('trackingFolder', v)));
-		new Setting(containerEl)
-			.setName(TEXT.signed.name)
-			.setDesc(TEXT.signed.desc)
-			.addText((t) => t.setValue(s.signedFolder).onChange((v) => this.apply('signedFolder', v)));
+		if (FEATURES.signing) {
+			new Setting(containerEl)
+				.setName(TEXT.signed.name)
+				.setDesc(TEXT.signed.desc)
+				.addText((t) => t.setValue(s.signedFolder).onChange((v) => this.apply('signedFolder', v)));
+		}
 	}
 }

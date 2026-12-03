@@ -73,10 +73,20 @@ describe('frontmatter', () => {
 			signedCopyPath: null,
 			expiresAt: '2026-12-30T00:00:00.000Z',
 			title: 'T',
+			location: 'Space: Sales',
+			uploaded: { size: 10, mtime: Date.parse('2026-11-29T00:00:00.000Z'), sha256: 'a'.repeat(64) },
+			uploadedAt: '2026-11-29T08:30:00.000Z',
 		};
 		writeRecord(fm, rec);
 		expect(fm.tags).toEqual(['work', 'lumin']);
 		expect(readRecord('Lumin/b.md', fm)).toEqual({ notePath: 'Lumin/b.md', ...rec });
+		expect(fm.lumin_uploaded_at).toBe('2026-11-29T08:30:00.000Z');
+	});
+
+	it('reads a note without an upload date (written before it was recorded)', () => {
+		const fm = { lumin_source: '[[a.pdf]]', lumin_status: 'shared', lumin_uploaded_at: 'not a date' };
+		expect(readRecord('n.md', fm)?.uploadedAt).toBeNull();
+		expect(readRecord('n.md', { lumin_source: '[[a.pdf]]', lumin_status: 'shared' })?.uploadedAt).toBeNull();
 	});
 
 	it('rejects notes without a source or with an unknown status', () => {

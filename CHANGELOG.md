@@ -5,8 +5,29 @@ All notable changes to this plugin. The format follows [Keep a Changelog](https:
 ## [Unreleased]
 
 ### Added
+- **Edited since upload**: the panel flags uploaded PDFs changed in the vault after they were sent to Lumin. **Upload new version** uploads the current file as a new Lumin document (after a confirmation that preselects the previous location) and points the tracking note at it. Nothing is sent if the contents didn't change. Tracking notes now record the file's size, modification time and SHA-256 at upload.
+- **Activity** tab in the Lumin panel: exports, uploads (with where they went), signature requests (signer count only), status changes, cancellations and signed-copy downloads, newest first and grouped by day. Kept on this device only.
+- A `README.md` in the tracking folder that explains what the notes are for. It's added with the first upload, or on startup if the folder already has notes, and never overwritten.
+- **Export to PDF** (desktop): turn a note into a PDF with a live preview, paper size, orientation, margins, three styles, font size, `///` page breaks, header, footer, page numbers and bookmarks. The PDF is saved next to the note and can be shared to Lumin from the notice. Nothing is sent while exporting.
 - Project docs: PRD, information architecture, architecture guide, plan, decision log (D-01–D-20), and an agent guide (`AGENTS.md`, `CLAUDE.md`).
 - Integration test against the real Lumin API (`npm run test:integration`). It's skipped unless `LUMIN_API_KEY` is set.
+
+### Changed
+- **Clearer panel labels.** Each PDF is labelled **Local** or **Last uploaded on <date>** instead of Offline or Cloud, at the start of the line under its name. Hovering the label says where it was uploaded and that the copy in Lumin is separate (edits don't sync, earlier uploads stay). Hovering **View** says which upload it opens and warns when the file was edited since. Filters are All / Local / Uploaded. Tracking notes record `lumin_uploaded_at`; older notes use this device's Activity log or show **Uploaded**.
+- **One verb: Upload.** The command is **Upload PDF**, the PDF menu item **Upload to Lumin**, the window after export **Upload to Lumin?**, and the setting **Confirm before uploading**. The command ID is unchanged.
+- Uploading a PDF that was uploaded before from this device (for example after deleting its tracking note) always asks first, even with confirmation off, and warns that it creates another copy in Lumin. Deleting a tracking note shows a notice that the copy in Lumin wasn't deleted.
+- **Sending for signature is switched off for now.** Lumin's signature API is on a paid quota, so the commands (send, refresh status, cancel, download signed copy), the **Send for signature** menu items and the two related settings are hidden, and the plugin makes no request to the signature endpoints. The code stays in place behind one switch (`FEATURES.signing`). Tracking notes from earlier builds keep their status; open the request in Lumin with **View**.
+- The Lumin panel's **Files** tab is one list of every PDF, with one line under each: the folder, or the Lumin status and due date. Filter by All / Offline / Cloud. The main button is **Upload** or **View**; other actions are in the ⋯ menu.
+- No more `Lumin documents.base` file. Tracking notes record where the document was saved in Lumin (`lumin_location`).
+- After Export to PDF, an **Upload to Lumin?** window asks whether to upload the new PDF (instead of a notice). The note menu item is **Export to PDF (Advanced)**.
+- The upload confirmation has a **Save to** dropdown: workspace documents, personal documents or any Space in the workspace. The setting is now **Default upload location**, which only preselects it and can be a Space (**Load spaces** button).
+- New tracking notes are named `<file> (Lumin).md`, so they no longer look like duplicates of PDFs kept in the same folder. Existing notes keep their names.
+- The tracking folder now defaults to `Lumin/Tracking`, so tracking notes and `Lumin documents.base` no longer mix with PDFs kept in `Lumin/`.
+
+### Fixed
+- The **Tracking folder** setting no longer mentions a Bases file.
+- **Upload new version** no longer says "(no changes found)" for files uploaded before the plugin tracked edits; it can't tell, and now says so in the label's tooltip.
+
 
 ## [0.1.0] - unreleased (MVP on `feat/lumin-plugin-mvp`)
 

@@ -53,7 +53,25 @@ export interface TrackingRecord {
 	expiresAt: string | null;
 	/** Title of the signature request. */
 	title: string | null;
+	/** Where the document was saved in Lumin, as shown to the user (for example "Space: Sales"). */
+	location: string | null;
+	/** The local file as it was when last sent to Lumin (upload or signature request). Null for older notes. */
+	uploaded: UploadSnapshot | null;
+	/** ISO timestamp of the last upload of this file to Lumin. Null for notes written before it was recorded. */
+	uploadedAt: string | null;
 }
 
-export type TrackingInit = Omit<TrackingRecord, 'notePath' | 'updatedAt' | 'sourceMissing'>;
+/** Size, modification time and SHA-256 of the local PDF at the moment it was sent to Lumin. */
+export interface UploadSnapshot {
+	size: number;
+	/** Epoch milliseconds. */
+	mtime: number;
+	sha256: string;
+}
+
+export type TrackingInit = Omit<TrackingRecord, 'notePath' | 'updatedAt' | 'sourceMissing' | 'location' | 'uploaded' | 'uploadedAt'> & {
+	location?: string | null;
+	uploaded?: UploadSnapshot | null;
+	uploadedAt?: string | null;
+};
 export type TrackingPatch = Partial<Omit<TrackingRecord, 'notePath'>>;

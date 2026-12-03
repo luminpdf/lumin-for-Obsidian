@@ -1,4 +1,4 @@
-import type { TrackedState, TrackingRecord } from './types';
+import type { TrackedState, TrackingRecord, UploadSnapshot } from './types';
 
 /** Property names written to tracking notes. Prefixed so they don't clash with the user's own. */
 export const FM = {
@@ -14,6 +14,11 @@ export const FM = {
 	signedCopy: 'lumin_signed_copy',
 	expiresAt: 'lumin_expires',
 	title: 'lumin_title',
+	location: 'lumin_location',
+	uploadedSize: 'lumin_uploaded_size',
+	uploadedModified: 'lumin_uploaded_modified',
+	uploadedSha256: 'lumin_uploaded_sha256',
+	uploadedAt: 'lumin_uploaded_at',
 } as const;
 
 export const TRACKING_TAG = 'lumin';
@@ -60,6 +65,13 @@ export function writeRecord(fm: Record<string, unknown>, r: Omit<TrackingRecord,
 	fm[FM.signedCopy] = r.signedCopyPath ? toWikiLink(r.signedCopyPath) : '';
 	fm[FM.expiresAt] = r.expiresAt ?? '';
 	fm[FM.title] = r.title ?? '';
+	fm[FM.location] = r.location ?? '';
+	if (r.uploaded) {
+		fm[FM.uploadedSize] = r.uploaded.size;
+		fm[FM.uploadedModified] = new Date(r.uploaded.mtime).toISOString();
+		fm[FM.uploadedSha256] = r.uploaded.sha256;
+	}
+	if (r.uploadedAt) fm[FM.uploadedAt] = r.uploadedAt;
 	const tags = Array.isArray(fm.tags) ? (fm.tags as unknown[]) : [];
 	if (!tags.includes(TRACKING_TAG)) fm.tags = [...tags, TRACKING_TAG];
 }
@@ -86,5 +98,25 @@ export function readRecord(notePath: string, fm: Record<string, unknown> | null 
 		signedCopyPath: fromWikiLink(fm[FM.signedCopy]),
 		expiresAt: str(fm[FM.expiresAt]),
 		title: str(fm[FM.title]),
+		location: str(fm[FM.location]),
+		uploaded: readSnapshot(fm),
+		uploadedAt: readDate(fm[FM.uploadedAt]),
 	};
+}
+
+/** An ISO date string, or null when missing or unparseable. */
+function readDate(v: unknown): string | null {
+	if (typeof v !== 'string' || Number.isNaN(Date.parse(v))) return null;
+	return v;
+}
+
+function readSnapshot(fm: Record<string, unknown>): UploadSnapshot | null {
+	const size = fm[FM.uploadedSize];
+	const modified = fm[FM.uploadedModified];
+	const sha256 = fm[FM.uploadedSha256];
+	const mtime = typeof modified === 'string' ? Date.parse(modified) : typeof modified === 'number' ? modified : NaN;
+	if (typeof size !== 'number' || !Number.isFinite(size) || !Number.isFinite(mtime) || typeof sha256 !== 'string' || !/^[0-9a-f]{64}$/.test(sha256)) {
+		return null;
+	}
+	return { size, mtime, sha256 };
 }

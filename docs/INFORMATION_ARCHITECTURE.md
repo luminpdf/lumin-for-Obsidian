@@ -7,11 +7,10 @@ How the plugin's objects, states, entry points, screens and copy fit together. T
 | Object | Lives in | Created by | Identity |
 |--------|----------|------------|----------|
 | **PDF** (original) | Anywhere in the vault | The user | Vault path |
-| **Tracking note** | Tracking folder (default `Lumin/`) | The plugin, when a PDF first leaves Local | Note path; links to the PDF through `lumin_source` |
-| **Lumin document** | Lumin workspace (workspace or personal documents) | Share, or send from Local | `lumin_document_id` |
+| **Tracking note** | Tracking folder (default `Lumin/Tracking/`) | The plugin, when a PDF first leaves Local | Note path; links to the PDF through `lumin_source` |
+| **Lumin document** | Lumin workspace (workspace documents, personal documents or a Space) | Share, or send from Local | `lumin_document_id` |
 | **Signature request** | Lumin | Send for signature | `lumin_signature_request_id` |
 | **Signed copy** | Signed copies folder (default `Lumin/Signed/`) | Download signed copy | Vault path; linked from `lumin_signed_copy` |
-| **Base file** | `Lumin/Lumin documents.base` | Created with the first tracking note, never overwritten | Fixed name |
 | **API key** | Obsidian SecretStorage, ID `lumin-api-key` | Connect account | Never shown again after entry |
 | **Settings** | `.obsidian/plugins/lumin/data.json` | Settings tab | No secrets ([D-03](DECISIONS.md#d-03)) |
 
@@ -31,15 +30,16 @@ A PDF has at most one tracking note. Sending again replaces the tracked request 
 ```
 <vault>/
 ├── Contracts/NDA.pdf                ← original, never modified by the plugin
-├── Lumin/                           ← tracking folder (setting)
-│   ├── Lumin documents.base         ← Bases view grouped by status
-│   ├── NDA.md                       ← tracking note
-│   ├── NDA 2.md                     ← another "NDA.pdf" from a different folder
+├── Lumin/
+│   ├── Tracking/                    ← tracking folder (setting, D-22)
+│   │   ├── README.md                ← what the folder is for (D-26); never overwritten
+│   │   ├── NDA (Lumin).md           ← tracking note (suffix: D-21)
+│   │   └── NDA (Lumin) 2.md         ← another "NDA.pdf" from a different folder
 │   └── Signed/                      ← signed copies folder (setting)
 │       ├── NDA (signed).pdf
 │       └── NDA (signed) 2.pdf       ← second download, never overwrites
 └── .obsidian/plugins/lumin/
-    ├── data.json                    ← settings, no key
+    ├── data.json                    ← settings and Activity log, no key
     ├── main.js · manifest.json · styles.css
 ```
 
@@ -64,6 +64,10 @@ lumin_url: "https://app.luminpdf.com/..."
 lumin_signed_copy: ""              # "[[Lumin/Signed/NDA (signed).pdf]]" once downloaded
 lumin_expires: 2026-12-14T23:59:59.000Z
 lumin_title: "NDA"
+lumin_location: "Space: Sales"     # where it was saved in Lumin
+lumin_uploaded_size: 120394        # the local file when last sent to Lumin (D-27)
+lumin_uploaded_modified: 2026-12-01T09:12:00.000Z
+lumin_uploaded_sha256: "3f1c…"
 tags: [lumin]
 ---
 # NDA.pdf
@@ -77,20 +81,22 @@ This note tracks [[Contracts/NDA.pdf]] in your Lumin workspace. …
 
 ## 4. States and what you can do
 
-| State | Badge label | Group in the Shared tab | Share | Send | Refresh | Cancel | Download | Open on web |
-|-------|-------------|-------------------------|:-----:|:----:|:-------:|:------:|:--------:|:-----------:|
-| `local` | Local | (Local tab only) | ✓ | ✓ | | | | |
-| `shared` | Shared | Shared | | ✓ | | | | ✓ |
-| `signing` | Out for signature | Out for signature | | | ✓ | ✓ | | ✓ |
-| `signed` | Signed | Signed | | | | | ✓ | ✓ |
-| `rejected` | Rejected | Rejected | | ✓ | | | | ✓ |
-| `expired` | Expired | Expired | | ✓ | ✓ | | | ✓ |
-| `canceled` | Canceled | Canceled | | ✓ | | | | ✓ |
-| `failed` | Failed | Failed | | ✓ | | | | ✓ |
+> **Signing is switched off ([D-28](DECISIONS.md#d-28)).** In this version only **Upload**, **View** and **Upload new version** are offered. The Send, Refresh, Cancel and Download columns, the signing commands and the **Send for signature with Lumin** menu item below apply when `FEATURES.signing` is on. The UX changes planned for the panel are in [UX_PLAN.md](UX_PLAN.md).
+
+| State | Label | Then | Upload | Send | Refresh | Cancel | Download | View |
+|-------|-------|-------------|:-----:|:----:|:-------:|:------:|:--------:|:-----------:|
+| `local` | Local | Local · folder | ✓ | ✓ | | | | |
+| `shared` | Last uploaded on … | (label only) | | ✓ | | | | ✓ |
+| `signing` | Last uploaded on … | Out for signature | | | ✓ | ✓ | | ✓ |
+| `signed` | Last uploaded on … | Signed | | | | | ✓ | ✓ |
+| `rejected` | Last uploaded on … | Rejected | | ✓ | | | | ✓ |
+| `expired` | Last uploaded on … | Expired | | ✓ | ✓ | | | ✓ |
+| `canceled` | Last uploaded on … | Canceled | | ✓ | | | | ✓ |
+| `failed` | Last uploaded on … | Failed | | ✓ | | | | ✓ |
 
 This table is enforced by `src/shared/state.ts` (`canShare`, `canSend`, …). Send is hidden when the original PDF is missing.
 
-Order of groups in the Shared tab: Out for signature → Signed → Shared → Rejected → Expired → Canceled → Failed. Within a group, rows are sorted by most recently updated.
+The panel's **Files** tab has one list ([D-25](DECISIONS.md#d-25), [D-26](DECISIONS.md#d-26)), sorted by latest activity (the later of the file's last edit and the last Lumin update).
 
 ## 5. Entry points
 
@@ -112,7 +118,7 @@ The active file is either a PDF or a tracking note. A tracking note acts on its 
 | Open panel (`open-panel`) | Always |
 | Connect account (`connect-account`) | Always |
 | Disconnect account (`disconnect-account`) | Connected |
-| Share to workspace (`share-to-workspace`) | Active PDF is `local` |
+| Upload PDF (`share-to-workspace`; the ID is kept) | Active PDF is `local` |
 | Send for signature (`send-for-signature`) | Active PDF can be sent |
 | Refresh status (`refresh-status`) | Connected. Refreshes the active record if pending, otherwise all pending records. |
 | Download signed copy (`download-signed-copy`) | Active record is `signed` |
@@ -123,7 +129,7 @@ None of them have a default hotkey.
 
 ### File context menu (PDF only)
 
-- **Share to Lumin workspace**, when the file is `local`
+- **Upload to Lumin**, when the file is `local`
 - **Send for signature with Lumin**, when the file can be sent
 
 ## 6. Screens
@@ -131,43 +137,53 @@ None of them have a default hotkey.
 ### 6.1 Lumin panel
 
 ```
-┌ Lumin ─────────────────────────────┐
-│ [ Local ] [ Shared workspace ]     │  tabs
-├────────────────────────────────────┤
-│ Local tab                          │
-│  [ Filter PDFs            ]        │
-│  Files here stay on this device…   │  hint
-│  NDA.pdf          [Local] ⇪ ✎      │  row: title, folder, badge, actions
-│  Contracts                         │
-│  Lease.pdf       [Shared]   ✎      │
-├────────────────────────────────────┤
-│ Shared workspace tab               │
-│                 [⟳ Refresh status] │  toolbar (or "Not connected…" hint)
-│  OUT FOR SIGNATURE (1)             │  group heading
-│  NDA.pdf  NDA · Contracts          │
-│      [Out for signature] ↗ ⟳ ✕ 📄  │
-│  SIGNED (1)                        │
-│  Lease.pdf          [Signed] ↗ ⤓ 📄│
-└────────────────────────────────────┘
+┌ Lumin ─────────────────────────────────────┐
+│ [▤ Files]  [⟲ Activity]                    │  tabs (D-26)
+├── Files ───────────────────────────────────┤
+│ [ Search PDFs                          ]   │
+│ (All 5) (Local 3) (Uploaded 2)             │  filter chips (D-29)
+│ Local files stay on this device…           │  hint, only when not connected
+│ NDA.pdf                       [View]  ⋯    │  title gets the full width
+│ ⇧ Last uploaded on 2 Dec                   │  label first; tooltip explains (D-29)
+│ Report.pdf                   ⇪ [View]  ⋯   │  ⇪ Upload new version (only when edited)
+│ ⇧ Last uploaded on 28 Nov · Edited since…  │  warning colour (D-27)
+│ Lease.pdf                     [Upload] ⋯   │
+│ ▭ Local · Vault root                       │  label and folder
+│ ~~Old.pdf~~                   [View]  ⋯    │
+│ ⇧ Last uploaded on 1 Nov · Local file del… │
+├── Activity ────────────────────────────────┤
+│ On this device only                    🗑   │  clear
+│ Today                                      │
+│ ⇪ Uploaded NDA.pdf to Space: Sales         │
+│   10:42                                    │
+│ ✎ Sent NDA.pdf for signature (2 signers)   │
+│ Yesterday                                  │
+│ ⎙ Exported Lease.pdf                       │
+└────────────────────────────────────────────┘
 ```
 
-Row actions (icon buttons with `aria-label`):
+**Activity** entries: Exported, Uploaded (with the location), Sent for signature (signer count, never names or emails), status changes (`<file>: Signed`), Canceled, Downloaded the signed copy. Newest first, grouped by day, at most 200, stored in `data.json` on this device. Clicking an entry opens the PDF (or the signed copy). Empty state: "Nothing here yet. Exports, uploads, signature requests and status changes show up here."
 
-| Icon | Label | Tab |
-|------|-------|-----|
-| upload-cloud | Share to workspace | Local |
-| pen-line | Send for signature | Local, Shared |
-| external-link | Open in Lumin | Shared |
-| refresh-cw | Refresh status | Shared |
-| download | Download signed copy | Shared |
-| x-circle | Cancel signature request | Shared |
-| file-text | Open tracking note | Shared |
+Row label ([D-29](DECISIONS.md#d-29)): **Local**, **Last uploaded on {date}** (from `lumin_uploaded_at`, else this device's Activity log), or **Uploaded** when no date is known. The date follows the system locale and adds the year when it isn't this year. Statuses left from signing follow the label. The label's tooltip says where and when it was uploaded, that the copy in Lumin is separate and earlier uploads stay there, and whether the file was edited since (or, for notes without a snapshot, that the plugin can't tell).
 
-Clicking the row title opens the PDF, or the tracking note if the PDF was deleted.
+Main button: **Upload** for Local (connects first if needed, then the upload confirmation), **View** for uploaded files (opens `lumin_url`; disabled without a link). View's tooltip names the copy: "Open the copy uploaded on {date} in Lumin", plus "This file was edited since, so Lumin has the earlier version." when flagged.
 
-Empty states:
-- Local: "No PDFs in this vault." / "No matching PDFs."
-- Shared: "Nothing shared yet. Documents you share or send appear here."
+⋯ menu, shown when the action applies (`src/shared/state.ts`):
+
+| Item | When |
+|------|------|
+| Open PDF | The local file exists |
+| Send for signature | `canSend`, local file exists |
+| Refresh status | `canRefresh` |
+| Download signed copy | `canDownload` |
+| Open signed copy | A signed copy was saved |
+| Cancel signature request | `canCancel` |
+| Upload new version | Uploaded, local file exists; disabled while out for signature ([D-27](DECISIONS.md#d-27)). Says "(no changes found)" only when the snapshot matches, not for notes without one |
+| Open tracking note | Uploaded |
+
+Clicking the row opens the PDF, or the tracking note if the PDF was deleted.
+
+Empty states: "No PDFs in this vault yet. Export a note with "Export to PDF (Advanced)" or add a PDF." / "No matching PDFs." / "Nothing uploaded yet. Upload a PDF to see it here." (Uploaded filter) / "Every PDF has been uploaded to Lumin." (Local filter).
 
 ### 6.2 Flows
 
@@ -184,8 +200,10 @@ Connect account ─▶ ConnectModal (password field)
 **Share**
 
 ```
-Share ─▶ (not connected? notice, stop) ─▶ read file locally
-     ─▶ UploadConfirmModal "Upload to Lumin?"  (skipped if "Confirm before sharing" is off)
+Upload ─▶ (not connected? connect first) ─▶ read file locally
+     ─▶ UploadConfirmModal "Upload to Lumin?"  (skipped if "Confirm before uploading" is off,
+        unless the file was uploaded before: then it always asks and warns
+        "This file was uploaded before on {date}. Uploading again creates another copy in Lumin.")
           ├─ Cancel ─▶ no request
           └─ Upload ─▶ POST /documents ─▶ tracking note (shared) ─▶ notice
 ```
@@ -216,8 +234,8 @@ Send ─▶ (not connected? notice, stop)
 |-------|-------|---------|---------|
 | ConnectModal | Connect Lumin account | Where to get a key (owners only), storage note, password field, inline error | Cancel · Connect |
 | SendSignatureModal | Send for signature | Zone note, Title, Signing order toggle, Signers (order · name · email · remove), Add signer, Due date, Email heading, error line | Cancel · Review and send |
-| UploadConfirmModal (share) | Upload to Lumin? | File, Size, Workspace (location), "This file leaves your device…" | Cancel · Upload |
-| UploadConfirmModal (sign) | Send for signature? | File, Size, Workspace, Title, Due, steps (upload / copy sent / who gets emailed), numbered recipients | Cancel · Upload and send / Send |
+| UploadConfirmModal (share) | Upload to Lumin? | File, Size, Workspace, **Save to** dropdown (workspace / personal / each Space, default from settings), "This file leaves your device…" | Cancel · Upload |
+| UploadConfirmModal (sign) | Send for signature? | File, Size, Workspace, **Save to** dropdown (Local files only), Title, Due, steps (upload / copy sent / who gets emailed), numbered recipients | Cancel · Upload and send / Send |
 | ConfirmModal (cancel) | Cancel signature request? | Consequence, "can't be undone" | Back · Cancel request |
 
 Closing any modal counts as Cancel.
@@ -228,10 +246,10 @@ Closing any modal counts as Cancel.
 |-------|---------|---------|---------|
 | Account | Connection | Status text + Connect, or Test connection + Disconnect | Not connected |
 | Account | Server | Dropdown: Production / Sandbox | Production |
-| Uploads | Save uploads to | Dropdown: Workspace documents / My personal documents | Workspace |
-| Uploads | Confirm before sharing | Toggle (signing always asks) | On |
+| Uploads | Default upload location | Dropdown: Workspace documents / My personal documents / Space: … (Spaces appear after **Load spaces** or after an upload confirmation listed them). Only preselects the confirmation's **Save to** ([D-23](DECISIONS.md#d-23)) | Workspace |
+| Uploads | Confirm before uploading | Toggle (exports, new versions, re-uploads and signing always ask) | On |
 | Uploads | Status check interval | Number of minutes, at least 1 | 2 |
-| Files | Tracking folder | Folder | `Lumin` |
+| Files | Tracking folder | Folder | `Lumin/Tracking` |
 | Files | Signed copies folder | Folder | `Lumin/Signed` |
 
 Changing the server clears the cached workspace. Changing the tracking folder reloads tracking notes.
@@ -242,7 +260,8 @@ Changing the server clears the cached workspace. Changing the tracking folder re
 |-----------|------|
 | Connected | Connected to {workspace}. |
 | Disconnected | Disconnected from Lumin. The API key was removed from this device. |
-| Shared | Uploaded to {workspace}. |
+| Uploaded | Uploaded to {workspace}. |
+| Tracking note deleted | Tracking note deleted. "{file}" now shows as Local. Its copy in Lumin wasn't deleted. |
 | Sent | Sent for signature to {n} signer(s). |
 | Canceled | Signature request canceled. |
 | Refreshed (one) | Status is unchanged. / Status: {state}. |
@@ -264,8 +283,9 @@ The source of these strings is `src/cloud/errors.ts` (`describeError`) and `src/
 | Term | Use in UI | Avoid |
 |------|-----------|-------|
 | Local | Files on this device, in the vault | "offline", "draft" |
+| Last uploaded on {date} | A copy was uploaded to Lumin then | "cloud", "synced", "in Lumin" |
 | Shared workspace | The user's Lumin workspace | "cloud" (internal term only), "sync" |
-| Share to workspace | Upload one file to Lumin | "sync", "publish" |
+| Upload | Upload one file to Lumin | "share", "sync", "publish" |
 | Send for signature | Create a signature request | "e-sign" as a verb |
 | Out for signature | State `signing` | "pending" |
 | Signed copy | Downloaded signed PDF | "signed version" (implies the original changed) |
