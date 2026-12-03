@@ -3,7 +3,7 @@
 	"name": "Lumin",
 	"version": "0.1.0",
 	"minAppVersion": "1.11.4",
-	"description": "Share PDFs from your vault to a Lumin workspace, send them for signature, and save signed copies back.",
+	"description": "Upload PDFs from your vault to your Lumin workspace, and export notes to PDF with a live preview.",
 	"author": "Lumin",
 	"authorUrl": "https://www.luminpdf.com",
 	"isDesktopOnly": false

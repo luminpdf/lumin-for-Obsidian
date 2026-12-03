@@ -1,7 +1,7 @@
 {
 	"name": "lumin-for-obsidian",
 	"version": "0.1.0",
-	"description": "Share PDFs from your vault to a Lumin workspace, send them for signature, and save signed copies back.",
+	"description": "Upload PDFs from your vault to your Lumin workspace, and export notes to PDF with a live preview.",
 	"main": "main.js",
 	"type": "module",
 	"private": true,
