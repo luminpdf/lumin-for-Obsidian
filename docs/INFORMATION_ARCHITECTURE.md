@@ -234,7 +234,7 @@ Send ─▶ (not connected? notice, stop)
 |-------|-------|---------|---------|
 | ConnectModal | Connect Lumin account | Where to get a key (owners only), storage note, password field, inline error | Cancel · Connect |
 | SendSignatureModal | Send for signature | Zone note, Title, Signing order toggle, Signers (order · name · email · remove), Add signer, Due date, Email heading, error line | Cancel · Review and send |
-| UploadConfirmModal (share) | Upload to Lumin? | File, Size, Workspace, **Save to** dropdown (workspace / personal / each Space, default from settings), "This file leaves your device…" | Cancel · Upload |
+| UploadConfirmModal (share) | Upload to Lumin? | File, Size, Workspace, **Save to** dropdown (workspace / personal / each Space, default from settings), "A copy of this file is uploaded to Lumin. The file in your vault stays as it is." | Cancel · Upload |
 | UploadConfirmModal (sign) | Send for signature? | File, Size, Workspace, **Save to** dropdown (Local files only), Title, Due, steps (upload / copy sent / who gets emailed), numbered recipients | Cancel · Upload and send / Send |
 | ConfirmModal (cancel) | Cancel signature request? | Consequence, "can't be undone" | Back · Cancel request |
 

@@ -4,6 +4,9 @@ All notable changes to this plugin. The format follows [Keep a Changelog](https:
 
 ## [Unreleased]
 
+### Fixed
+- The upload confirmation no longer says the file "leaves your device". It says a copy is uploaded to Lumin and the file in your vault stays as it is.
+
 ## [0.1.0] - 2026-12-03
 
 First release.
