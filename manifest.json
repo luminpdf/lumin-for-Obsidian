@@ -1,0 +1,10 @@
+{
+	"id": "lumin",
+	"name": "Lumin",
+	"version": "0.1.0",
+	"minAppVersion": "1.11.4",
+	"description": "Upload PDFs from your vault to your Lumin workspace, and export notes to PDF with a live preview.",
+	"author": "Lumin",
+	"authorUrl": "https://www.luminpdf.com",
+	"isDesktopOnly": false
+}
